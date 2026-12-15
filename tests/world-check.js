@@ -59,6 +59,50 @@ checks.push({name:'board brightness kept',fn:async(page,ctx)=>{
   console.log(`  boardLuma ${l.toFixed(2)} vs baseline ${b} (${((l/b-1)*100).toFixed(1)}%)`);
   if(Math.abs(l/b-1)>0.15)throw new Error(`boardLuma ${l.toFixed(2)} vs ${b}`);
 }});
+checks.push({name:'world within reach',fn:async page=>{
+  const r=await page.evaluate(()=>{const W=window.__azc.WORLD;return W?W.radius:null;});
+  if(typeof r!=='number')throw new Error('WORLD.radius missing');
+  console.log(`  WORLD.radius ${r.toFixed(2)}`);
+  if(!(r<=88))throw new Error('WORLD.radius '+r);
+}});
+checks.push({name:'no world shadows',fn:async page=>{
+  const r=await page.evaluate(()=>{const W=window.__azc.WORLD;if(!W)return null;let n=0,bad=0;
+    W.group.traverse(o=>{if(o.isMesh||o.isPoints){n++;if(o.castShadow!==false)bad++;}});return {n,bad};});
+  if(!r)throw new Error('WORLD missing');
+  if(!r.n)throw new Error('WORLD.group has no meshes');
+  if(r.bad)throw new Error(r.bad+' of '+r.n+' world meshes cast shadows');
+}});
+checks.push({name:'budget',fn:async(page,ctx)=>{
+  if(!ctx.baseline)throw new Error('no baseline');
+  const s=await ctx.stats(page),dc=s.calls-ctx.baseline.calls,dt=s.triangles-ctx.baseline.triangles;
+  console.log(`  calls ${s.calls} (${dc>=0?'+':''}${dc}), triangles ${s.triangles} (${dt>=0?'+':''}${dt})`);
+  if(dc>25||dt>100000)throw new Error(`+${dc} calls, +${dt} triangles over Version 6`);
+}});
+// Top-down at max zoom-out: render the scene straight to the screen with a magenta background and read
+// a 20x20 grid of pixels back (raw render, so the vignette/bloom of the post passes can't hide a gap).
+checks.push({name:'top-down covered',fn:async(page,ctx)=>{
+  const prev=await page.evaluate(()=>{const c=window.__azc.cam;return {th:c.th,ph:c.ph,dist:c.dist,tTh:c.tTh,tPh:c.tPh,tDist:c.tDist,user:c.user};});
+  const bad=[];
+  try{
+    for(const th of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+      await ctx.setView(page,{th,ph:0.2,dist:48});
+      const n=await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>{
+        const z=window.__azc,bg=z.scene.background;z.scene.background=new THREE.Color(0xff00ff);
+        try{z.renderer.setRenderTarget(null);z.renderer.render(z.scene,z.camera);
+          const gl=z.renderer.getContext(),W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,px=new Uint8Array(4);let k=0;
+          for(let i=0;i<20;i++)for(let j=0;j<20;j++){
+            gl.readPixels(Math.floor((i+0.5)*W/20),Math.floor((j+0.5)*H/20),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+            if(Math.abs(px[0]-255)<=10&&px[1]<=10&&Math.abs(px[2]-255)<=10)k++;}
+          r(k);}
+        finally{z.scene.background=bg;}})));
+      if(n)bad.push(`th=${th.toFixed(2)}: ${n}/400 sky samples`);
+    }
+  }finally{
+    await page.evaluate(p=>Object.assign(window.__azc.cam,p),prev);
+    await page.waitForTimeout(300);
+  }
+  if(bad.length)throw new Error(bad.join('; '));
+}});
 // --- later tasks append checks above this line ---
 
 function serve(){
@@ -119,7 +163,9 @@ function serve(){
       try{await c.fn(page,ctx);console.log(`PASS ${c.name} [${key}]`);}
       catch(e){failed++;console.log(`FAIL ${c.name} [${key}]: ${e.message.split('\n')[0]}`);}
     }
-    if(shotsDir){fs.mkdirSync(shotsDir,{recursive:true});await page.screenshot({path:path.join(shotsDir,`default-${key}.png`)});}
+    if(shotsDir){fs.mkdirSync(shotsDir,{recursive:true});await page.screenshot({path:path.join(shotsDir,`default-${key}.png`)});
+      const views=[['low-th0',{th:0,ph:1.3}],['low-th90',{th:Math.PI/2,ph:1.3}],['low-th180',{th:Math.PI,ph:1.3}],['low-th270',{th:3*Math.PI/2,ph:1.3}],['top-th0',{th:0,ph:0.2,dist:48}]];
+      for(const [nm,v] of views){await setView(page,v);await page.waitForTimeout(400);await page.screenshot({path:path.join(shotsDir,`${nm}-${key}.png`)});}}
     await ctxB.close();
   }
   if(writeBaseline){fs.writeFileSync(BASE_FILE,JSON.stringify(newBase,null,2)+'\n');console.log('wrote '+BASE_FILE+' '+JSON.stringify(newBase));}
