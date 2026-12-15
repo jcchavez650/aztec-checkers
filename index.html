@@ -551,20 +551,21 @@ const WORLD=(()=>{
   const haze=(y0,y1,a0,a1)=>{const g=hx.createLinearGradient(0,CY(y0),0,CY(y1));g.addColorStop(0,`rgba(214,140,104,${a0})`);g.addColorStop(1,`rgba(214,140,104,${a1})`);
     hx.save();hx.globalCompositeOperation='source-atop';hx.fillStyle=g;hx.fillRect(0,CY(y0),HW,CY(y1)-CY(y0));hx.restore();};
   haze(8,-13,0.5,0.32);
-  // terraced hills: two ranges of stacked bands that follow the ridge, with dark contour lines between terraces
+  // terraced hills: two ranges of stacked bands that follow the ridge, with dark contour lines between terraces.
+  // Bands run from x=-8 to W+8 and below the bottom so the stroked closing edges fall outside the canvas (no seam line).
   const terr=(ridge,base,cols,line,step)=>{
-    for(let j=0;CY(base)+j*step<CY(-12.5);j++){hx.beginPath();hx.moveTo(0,HH);for(let x=0;x<=HW;x+=8)hx.lineTo(x,ridge(x)+j*step+(j?1.5*Math.sin(2*Math.PI*33*x/HW+j):0));hx.lineTo(HW,HH);hx.closePath();
+    for(let j=0;CY(base)+j*step<CY(-12.5);j++){hx.beginPath();hx.moveTo(-8,HH+8);for(let x=-8;x<=HW+8;x+=8)hx.lineTo(x,ridge(x)+j*step+(j?1.5*Math.sin(2*Math.PI*33*x/HW+j):0));hx.lineTo(HW+8,HH+8);hx.closePath();
       hx.fillStyle=cols[j%cols.length];hx.fill();if(j){hx.strokeStyle=line;hx.lineWidth=1.2;hx.stroke();}}};
   const far=wave([[22,3,0.4],[14,7,2.1],[8,13,4.0],[5,29,1.3]]),near=wave([[10,5,1.0],[8,11,3.3],[5,23,0.2],[3,41,2.7]]);
   terr(x=>CY(-7.8)+far(x),-7.8,['#86705e','#7f6a58','#88725c'],'rgba(84,62,52,0.35)',8);
   haze(-3,-13,0.34,0.2);
   terr(x=>CY(-10.6)+near(x),-10.6,['#77704c','#6f6946','#7b744e'],'rgba(62,54,38,0.4)',6);
-  {// shore cornfields: yellow-green fields with row stripes, blocks drawn wrapped so the seam sits inside a field
-    const CF=['#9a9454','#8e8a4c','#a29a58','#878650','#a69a5c','#7c7a4a'],y0=CY(-12.4),y1=CY(-13.9);const xa=R(80);let x=xa;
-    while(x<xa+HW){const w=R(20,90),c=CF[Math.floor(R(CF.length))],xs=x,top=y0+R(-4,5);
+  {// shore cornfields: yellow-green fields with row stripes, tiling exactly once round, drawn wrapped; the seam sits inside a field
+    const CF=['#9a9454','#8e8a4c','#a29a58','#878650','#a69a5c','#7c7a4a'],y0=CY(-12.4),y1=CY(-13.9);const xa=-R(10,18);let x=xa; // first field straddles u=0; last one is cut to meet it
+    while(x<xa+HW){const w=Math.min(R(20,90),xa+HW-x),c=CF[Math.floor(R(CF.length))],xs=x,top=y0+R(-4,5);
       wrapX(()=>{hx.fillStyle=c;hx.fillRect(xs,top,w+0.5,y1-top);hx.fillStyle='rgba(60,60,26,0.14)';for(let yy=top+2;yy<y1;yy+=3)hx.fillRect(xs,yy,w+0.5,1);
         hx.fillStyle='rgba(58,60,36,0.5)';hx.fillRect(xs,top-1,2,y1-top+1);});x+=w;}
-    for(let i=0;i<260;i++){const tx=R(HW),ty=y0+R(-6,4),tr=R(2,4.5);wrapX(()=>{hx.fillStyle='rgba(62,66,40,0.7)';hx.beginPath();hx.ellipse(tx,ty,tr,tr*1.4,0,0,7);hx.fill();});}
+    for(let i=0;i<260;i++){const tx=R(HW),ty=y0+R(-6,4),tr=R(2,4.5);if(tx<16||tx>HW-16)continue;wrapX(()=>{hx.fillStyle='rgba(62,66,40,0.7)';hx.beginPath();hx.ellipse(tx,ty,tr,tr*1.4,0,0,7);hx.fill();});} // tree clumps; none on the wrap point itself
     hx.fillStyle='rgba(56,52,30,0.55)';hx.fillRect(0,y1-3,HW,3);} // reed line at the water
   haze(-11,-13.9,0.22,0.32);
   {const g=hx.createLinearGradient(0,CY(-13.9),0,HH);g.addColorStop(0,'rgba(99,62,50,0.4)');g.addColorStop(1,SHORE);hx.fillStyle=g;hx.fillRect(0,CY(-13.9),HW,HH-CY(-13.9));}

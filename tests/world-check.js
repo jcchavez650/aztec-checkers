@@ -147,16 +147,20 @@ checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
       const lo=scr(-P.height/2+0.4),hi=scr(P.height/2),sx=Math.round(lo[0]);
       const y0=Math.max(0,Math.ceil(lo[1])),y1=Math.min(Hh-1,Math.floor(hi[1]));
       if(y1-y0<10)return r({err:`seam rows ${y0}..${y1}`});
-      const n=y1-y0+1,px=new Uint8Array(4*5*n);gl.readPixels(sx-2,y0,5,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
-      const L=(row,c)=>{const o=(row*5+c)*4;return 0.2126*px[o]+0.7152*px[o+1]+0.0722*px[o+2];};
-      let d=0;for(let row=0;row<n;row++)d+=Math.abs((L(row,0)+L(row,1))/2-(L(row,3)+L(row,4))/2);
-      r({diff:d/n,sx,y0,y1});})));
+      const n=y1-y0+1,px=new Uint8Array(4*9*n);gl.readPixels(sx-4,y0,9,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      const L=(row,c)=>{const o=(row*9+c)*4;return 0.2126*px[o]+0.7152*px[o+1]+0.0722*px[o+2];};
+      // per row: how far each of columns sx-1, sx, sx+1 sticks out from the average of the columns 3px either side
+      // of it (a 1-2 texel hairline at the wrap point, ~2-4 screen px after filtering, does; smooth painting doesn't);
+      // take the worst row
+      const rows=[];for(let row=0;row<n;row++){let m=0;for(let c=3;c<=5;c++)m=Math.max(m,Math.abs(L(row,c)-(L(row,c-3)+L(row,c+3))/2));rows.push(m);}
+      rows.sort((a,b)=>a-b);
+      r({diff:rows[n-1],p95:rows[Math.floor(0.95*(n-1))],sx,y0,y1});})));
   }finally{
     await page.evaluate(p=>Object.assign(window.__azc.cam,p),prev);
     await page.waitForTimeout(300);
   }
   if(res.err)throw new Error(res.err);
-  console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, mean |dL| ${res.diff.toFixed(2)}`);
+  console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, max |dL| ${res.diff.toFixed(2)} (p95 ${res.p95.toFixed(2)})`);
   if(!(res.diff<12))throw new Error('seam luminance step '+res.diff.toFixed(2));
 }});
 // --- later tasks append checks above this line ---
