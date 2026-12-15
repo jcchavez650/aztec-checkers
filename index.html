@@ -199,7 +199,7 @@ renderer.shadowMap.type=T.PCFSoftShadowMap;
 wrap.appendChild(renderer.domElement);
 const ANISO=renderer.capabilities.getMaxAnisotropy();
 const scene=new T.Scene();
-const camera=new T.PerspectiveCamera(32,1,0.1,250);
+const camera=new T.PerspectiveCamera(32,1,0.5,140); // tight near/far keeps depth precise on phone GPUs
 
 /* ---------- noise & texture helpers ---------- */
 function cv(w,h=w){const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];}
@@ -515,7 +515,8 @@ function buildPost(){
   if(composer||!POST_OK)return;
   const w=wrap.clientWidth,h=wrap.clientHeight;
   const ext=renderer.capabilities.isWebGL2||renderer.extensions.get('EXT_color_buffer_half_float');
-  const rt=new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:ext?T.HalfFloatType:T.UnsignedByteType});
+  const rt=new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:ext?T.HalfFloatType:T.UnsignedByteType,
+    stencilBuffer:true}); // depth+stencil gives a 24-bit depth buffer; plain depth is 16-bit on Samsung/Mali GPUs and the board vanishes into the table
   composer=new T.EffectComposer(renderer,rt);
   composer.addPass(new T.RenderPass(scene,camera));
   bokeh=new T.BokehPass(scene,camera,{focus:18,aperture:0.00022,maxblur:0.006,width:w,height:h});
