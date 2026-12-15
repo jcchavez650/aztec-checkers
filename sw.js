@@ -1,6 +1,6 @@
 // Aztec Checkers service worker: the app works offline (except online games)
 const VERSION='azc-v8';
-const SHELL=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','img/battle.jpg','img/capitan.jpg','img/eagle.jpg','img/soldier.jpg','img/tlatoani.jpg','models/eagle.glb',
+const SHELL=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','img/battle.jpg','img/capitan.jpg','img/eagle.jpg','img/soldier.jpg','img/tlatoani.jpg','models/eagle.glb','img/world/stone.jpg','img/world/plaster.jpg','img/world/flagstone.jpg','img/world/adobe.jpg','img/world/chinampa.jpg','img/world/willow.png',
 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js',
 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js',

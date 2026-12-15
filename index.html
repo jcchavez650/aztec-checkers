@@ -440,14 +440,21 @@ const WORLD=(()=>{
   const inst=(geo,mat,n,name)=>{const m=new T.InstancedMesh(geo,mat,n);m.name=name;m.frustumCulled=false;group.add(m);return m;};
   const put=(m,i,x,y,z,sx,sy,sz,ry=0,rx=0)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);};
   const flat=g=>{g=g.toNonIndexed();g.computeVertexNormals();return g;};
+  // photo textures (img/world, made in Gemini); mirrored repeat hides any tile seams
+  const ld=(f,rx=1,ry=1,onl)=>{const t=new T.TextureLoader().load('img/world/'+f,onl);t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.MirroredRepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=Math.min(4,ANISO);return t;};
 
   // painted plaster: light ochre with a red band and a dark line at the top of each tier (v runs bottom to top)
-  const plasterTex=tex(putRGB(64,256,d=>{for(let y=0;y<256;y++){const v=1-y/256;for(let x=0;x<64;x++){const k=(y*64+x)*4,nz=0.9+0.2*n2(x*3,y*2);
-    let c=[206,158,92];if(v>0.95)c=[24,150,150];else if(v>0.8)c=[196,30,30];else if(v<0.05)c=[196,30,30];
-    d[k]=c[0]*nz;d[k+1]=c[1]*nz;d[k+2]=c[2]*nz;d[k+3]=255;}}}),true,[1,1]);
-  const plaster=M.stone.clone();plaster.color.set(0xffffff);plaster.map=plasterTex;
+  // canvas 1024x432 matches one u (8 units) by one v (a tier's height), so blocks keep their shape; tiles alternate mirrored
+  const [pc,px]=cv(1024,432);px.fillStyle='#b88a56';px.fillRect(0,0,1024,432);
+  const paintBands=()=>{const H=432;px.globalAlpha=0.88;px.fillStyle='#c41e1e';px.fillRect(0,H*0.05,1024,H*0.15);px.fillRect(0,H*0.95,1024,H*0.05);
+    px.globalAlpha=0.92;px.fillStyle='#14968f';px.fillRect(0,0,1024,H*0.05);px.globalAlpha=1;};
+  paintBands();const plasterTex=tex(pc,true,[1,1]);plasterTex.wrapS=T.MirroredRepeatWrapping;
+  {const im=new Image();im.onload=()=>{for(let i=0;i<4;i++){px.save();if(i%2){px.translate((i+1)*256,0);px.scale(-1,1);}else px.translate(i*256,0);px.drawImage(im,0,0,256,512);px.restore();}
+    paintBands();plasterTex.needsUpdate=true;};im.src='img/world/stone.jpg';}
+  const plaster=M.stone.clone();plaster.color.set(0xffffff);plaster.map=plasterTex;plaster.normalMap=null;plaster.roughnessMap=null;plaster.roughness=0.95;
 
   // temple: 4 stepped, slightly battered tiers (boxes with the top ring pulled in)
+  const tierTop=new T.MeshStandardMaterial({map:ld('flagstone.jpg'),color:lin(0xf2e2c8).clone(),roughness:0.95});
   const TH=(Y0-YP)/4,TIERS=[[8.4,6.2,9.3,7.1],[11.7,9.5,12.6,10.4],[15.4,13.2,16.3,14.1],[19.1,16.9,20.0,17.8]]; // [topX,topZ,botX,botZ]
   const temple=new T.Group();temple.name='temple';group.add(temple);
   TIERS.forEach(([tx,tz,bx,bz],i)=>{
@@ -455,12 +462,12 @@ const WORLD=(()=>{
     for(let k=0;k<p.count;k++){const top=p.getY(k)>0;p.setX(k,Math.sign(p.getX(k))*(top?tx:bx));p.setZ(k,Math.sign(p.getZ(k))*(top?tz:bz));p.setY(k,top?Y0-i*TH:Y0-(i+1)*TH);}
     g.computeVertexNormals();
     // side faces: u across, v bottom..top (band at the top); top face: plain plaster part of the texture, tiled
-    const uv=g.attributes.uv;for(let k=0;k<uv.count;k++){const f=k>>2;if(f===2||f===3)uv.setXY(k,uv.getX(k)*tx/4,0.1+0.6*uv.getY(k));else uv.setXY(k,uv.getX(k)*(f<2?(tz+bz):(tx+bx))/8,uv.getY(k));}
-    const m=new T.Mesh(g,plaster);m.name='tier'+i;temple.add(m);
+    const uv=g.attributes.uv;for(let k=0;k<uv.count;k++){const f=k>>2;if(f===2||f===3)uv.setXY(k,uv.getX(k)*2*tx/5,uv.getY(k)*2*tz/5);else uv.setXY(k,uv.getX(k)*(f<2?(tz+bz):(tx+bx))/8,uv.getY(k));}
+    const m=new T.Mesh(g,[plaster,plaster,tierTop,tierTop,plaster,plaster]);m.name='tier'+i;temple.add(m);
   });
   // stairs on the two player edges (+z and -z), from the summit ledge (z 6.2) down to the plaza
   const N=30,S0=6.2,S1=21.0,rise=(Y0-YP)/N,run=(S1-S0)/N,SW=6;
-  const stepMat=M.stone.clone();stepMat.color.copy(lin(0xb07e44));
+  const stepMat=new T.MeshStandardMaterial({map:ld('flagstone.jpg',3,0.4),color:lin(0xf0dcc0).clone(),roughness:0.95});
   const steps=inst(new T.BoxGeometry(1,1,1),stepMat,2*N,'steps');
   for(let s=0;s<2;s++){const sg=s?1:-1;for(let i=0;i<N;i++){const yt=Y0-i*rise,zc=sg*(S0+(i+0.5)*run);put(steps,s*N+i,0,yt-1.0,zc,SW,2.0,run);}}
   const len=Math.hypot(Y0-YP,S1-S0),ang=Math.atan2(Y0-YP,S1-S0);
@@ -470,11 +477,10 @@ const WORLD=(()=>{
   temple.add(steps,balu);
 
   // plaza: pale flagstones, a slab whose top is the plaza floor
-  const flag=putRGB(256,256,d=>{for(let y=0;y<256;y++)for(let x=0;x<256;x++){const k=(y*256+x)*4,j=(x%32<1||y%32<1)?0.72:0.92+0.12*n2(x,y);d[k]=188*j;d[k+1]=150*j;d[k+2]=104*j;d[k+3]=255;}});
-  const plaza=new T.Mesh(new T.BoxGeometry(48,1,48),new T.MeshStandardMaterial({map:tex(flag,true,[6,6]),roughness:0.95}));plaza.position.y=YP-0.5;plaza.name='plaza';group.add(plaza);
+  const plaza=new T.Mesh(new T.BoxGeometry(48,1,48),new T.MeshStandardMaterial({map:ld('flagstone.jpg',10,6),roughness:0.95}));plaza.position.y=YP-0.5;plaza.name='plaza';group.add(plaza);
 
   // city island and its four canals
-  const ground=new T.Mesh(new T.CylinderGeometry(40,40.6,1,40),new T.MeshStandardMaterial({color:lin(0x8a6238).clone(),roughness:1}));ground.position.y=YG-0.5;ground.name='ground';group.add(ground);
+  const ground=new T.Mesh(new T.CylinderGeometry(40,40.6,1,40),new T.MeshStandardMaterial({map:ld('flagstone.jpg',14,8),color:lin(0xc89a68).clone(),roughness:1}));ground.position.y=YG-0.5;ground.name='ground';group.add(ground);
   const canalMat=new T.MeshStandardMaterial({color:lin(0x087480).clone(),roughness:0.25,metalness:0.1,envMapIntensity:0.8});
   const canalGeo=new T.PlaneGeometry(1,1);canalGeo.rotateX(-Math.PI/2);
   const canals=inst(canalGeo,canalMat,4,'canals');const CW=2.4;
@@ -484,38 +490,39 @@ const WORLD=(()=>{
   const stp=[[4.2,0],[3.8,1.2],[3.0,1.2],[2.7,2.4],[1.9,2.4],[1.6,3.6],[0.95,3.6],[0.95,4.6],[1.15,4.6],[0.001,5.4]];
   const smallGeo=flat(new T.LatheGeometry(stp.map(p=>new T.Vector2(p[0],p[1])),4,Math.PI/4));
   const TEMPLES=[20,110,160,250,335].map(d=>{const a=d*Math.PI/180;return [Math.cos(a)*32,Math.sin(a)*32];});
-  const small=inst(smallGeo,new T.MeshStandardMaterial({roughness:0.95}),TEMPLES.length,'smallTemples');
-  TEMPLES.forEach(([x,z],i)=>{put(small,i,x,YG,z,1,1,1,R(0.3)-0.15);small.setColorAt(i,lin(i%2?0xb83a22:0xd8a858));});
+  const small=inst(smallGeo,new T.MeshStandardMaterial({map:ld('stone.jpg',2,1),roughness:0.95}),TEMPLES.length,'smallTemples');
+  TEMPLES.forEach(([x,z],i)=>{put(small,i,x,YG,z,1,1,1,R(0.3)-0.15);small.setColorAt(i,lin(i%2?0xff8a6a:0xffffff));});
 
   // flat-roofed houses on a jittered grid between the plaza and the shore (3 sizes, plaster colours)
-  const SIZES=[[2.0,1.0,2.0],[2.3,1.4,1.7],[1.6,0.8,1.6]],HCOL=[0xe8d2a6,0xdca860,0xd07e40,0xb8442a,0xeadcc0,0x1a8c90];
+  const SIZES=[[2.0,1.0,2.0],[2.3,1.4,1.7],[1.6,0.8,1.6]],HCOL=[0xffffff,0xffe6b8,0xffc89a,0xf09878,0xfff6e8,0x8fd8d2];
   const spots=[];
   for(let x=-38.4;x<=38.5;x+=2.4)for(let z=-38.4;z<=38.5;z+=2.4){const px=x+R(-0.4,0.4),pz=z+R(-0.4,0.4),r=Math.hypot(px,pz);
     if(r>38.3||Math.max(Math.abs(px),Math.abs(pz))<25.8||Math.min(Math.abs(px),Math.abs(pz))<CW/2+1.4)continue;
     if(TEMPLES.some(([tx,tz])=>Math.hypot(px-tx,pz-tz)<5))continue;if(R()<0.06)continue;spots.push([px,pz]);}
-  const houses=inst(new T.BoxGeometry(1,1,1).translate(0,0.5,0),new T.MeshStandardMaterial({roughness:0.95}),spots.length,'houses');
+  const houses=inst(new T.BoxGeometry(1,1,1).translate(0,0.5,0),new T.MeshStandardMaterial({map:ld('adobe.jpg'),roughness:0.95}),spots.length,'houses');
   spots.forEach(([x,z],i)=>{const s=SIZES[Math.floor(R(3))];put(houses,i,x,YG,z,s[0],s[1],s[2],R()<0.5?0:Math.PI/2);houses.setColorAt(i,lin(HCOL[Math.floor(R(HCOL.length))]));});
   const city=new T.Group();city.name='city';city.add(ground,canals,small,houses);group.add(city);
 
   // chinampas: long thin raised plots in a grid on the lake, with 1-unit canals and wide lanes on the city canal lines
-  const crop=putRGB(64,256,d=>{for(let y=0;y<256;y++)for(let x=0;x<64;x++){const k=(y*64+x)*4,row=0.5+0.5*Math.cos(x/64*Math.PI*2*5),edge=(x<3||x>60||y<4||y>251)?0.62:1;
-    const j=edge*(0.7+0.3*row)*(0.88+0.24*n2(x*4,y*2));d[k]=255*j;d[k+1]=255*j;d[k+2]=255*j;d[k+3]=255;}});
-  const PCOL=[[0x2e9e3c,0.30],[0x4cba44,0.22],[0x9cc83a,0.18],[0xf28c1e,0.14],[0xd8242a,0.09],[0xf6c42e,0.07]];
+  const PCOL=[[0xffffff,0.5],[0xe0ffd0,0.25],[0xfff0c8,0.25]];
   const pickCol=()=>{let v=R();for(const [c,p] of PCOL){if((v-=p)<0)return c;}return PCOL[0][0];};
   const PW=2.5,PG=1,PL=12,ZG=1,plots=[],ends=[];
   for(let x=-84;x<=84;x+=PW+PG)for(let z=-84;z<=84;z+=PL+ZG){const L=PL-R(0,2),r0=Math.hypot(x,z),far=Math.hypot(Math.abs(x)+PW/2,Math.abs(z)+L/2);
     if(r0<43||far>85||Math.min(Math.abs(x),Math.abs(z))<4.5)continue;plots.push([x,z,L]);}
-  const chin=inst(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({map:tex(crop),roughness:1}),plots.length,'plots');
+  const chin=inst(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({map:ld('chinampa.jpg',0.45,1.3),roughness:1}),plots.length,'plots');
   plots.forEach(([x,z,L],i)=>{put(chin,i,x,YW+0.15-0.3,z,PW,0.6,L);chin.setColorAt(i,lin(pickCol()));
     [-1,1].forEach(e=>{if(R()<0.55)ends.push([x+R(-0.9,0.9),z+e*(L/2-0.4)]);});});
-  // willows (ahuejotes): slim cones on thin trunks at plot ends, one merged geometry with vertex colours
-  const cone=new T.ConeGeometry(0.7,2.8,6,1).translate(0,2.2,0).toNonIndexed(),trunk=new T.CylinderGeometry(0.07,0.1,0.9,4,1,true).translate(0,0.45,0).toNonIndexed();
+  // willows (ahuejotes): two crossed photo cut-outs per tree at plot ends
   const merge=(gs,cols)=>{const pos=[],nor=[],cl=[];gs.forEach((g,i)=>{g.computeVertexNormals();pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);for(let k=0;k<g.attributes.position.count;k++)cl.push(...cols[i]);});
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setAttribute('color',new T.Float32BufferAttribute(cl,3));return g;};
-  const willowGeo=merge([cone,trunk],[[1,1,1],[0.5,0.36,0.25]]);
+  const willowGeo=(()=>{const a=new T.PlaneGeometry(1.25,4.5).translate(0,2.2,0),b=a.clone().rotateY(Math.PI/2),g=new T.BufferGeometry(),n=a.attributes.position.count;
+    for(const k of ['position','normal','uv']){const A=a.attributes[k].array,B=b.attributes[k].array,C=new Float32Array(A.length*2);C.set(A);C.set(B,A.length);g.setAttribute(k,new T.BufferAttribute(C,a.attributes[k].itemSize));}
+    const ia=a.index.array,idx=[...ia,...[...ia].map(i=>i+n)];g.setIndex(idx);
+    const nr=g.attributes.normal;for(let i=0;i<nr.count;i++)nr.setXYZ(i,0,1,0); // light the cut-outs from above so both sides match
+    return g;})();
   while(ends.length>300)ends.splice(Math.floor(R(ends.length)),1);
-  const willows=inst(willowGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}),ends.length,'willows');
-  ends.forEach(([x,z],i)=>{const s=R(0.8,1.25);put(willows,i,x,YW+0.15,z,s,s*R(0.9,1.2),s,R(6));willows.setColorAt(i,lin(0x2c8c3c).multiplyScalar(R(0.8,1.15)));});
+  const wtex=ld('willow.png');wtex.wrapS=wtex.wrapT=T.ClampToEdgeWrapping;const willows=inst(willowGeo,new T.MeshBasicMaterial({map:wtex,alphaTest:0.45,side:T.DoubleSide,color:lin(0xe8e8e0).clone()}),ends.length,'willows');
+  ends.forEach(([x,z],i)=>{const s=R(0.8,1.25);put(willows,i,x,YW+0.15,z,s,s*R(0.9,1.2),s,R(6));willows.setColorAt(i,lin(0xffffff).multiplyScalar(R(0.8,1.0)));});
   const chinampas=new T.Group();chinampas.name='chinampas';chinampas.add(chin,willows);group.add(chinampas);
 
   // lake: one disc, low roughness, drifting ripple normals
@@ -605,7 +612,7 @@ const WORLD=(()=>{
   animate(0);
 
   // no shadows; dim the (board-tuned, bright overhead) environment light on everything but the water so the world stays quieter than the board
-  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)o.material.envMapIntensity=0.6;}});
+  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)[].concat(o.material).forEach(m=>m.envMapIntensity=0.6);}});
   [houses,small,chin,willows].forEach(m=>{if(m.instanceColor)m.instanceColor.needsUpdate=true;});
   // furthest horizontal reach of any vertex of any world mesh (instances included)
   let radius=0;const v=new T.Vector3(),mw=new T.Matrix4(),im=new T.Matrix4();group.updateMatrixWorld(true);
