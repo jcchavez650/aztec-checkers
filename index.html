@@ -400,7 +400,23 @@ M.feather2=featherMat(['#0f5c8a','#1f8fd0','#38c9c0','#e8b44e']);
 M.plume=featherMat(['#5e0a0e','#b3121b','#e23b35','#f0e6d6']);
 
 /* ---------- world geometry ---------- */
-const pedSide=r=>fretSet([92,38,22],[214,160,70],false,[r,1]);
+// pedestal frieze: the step-fret carved into the photo stone (img/world/stone.jpg), old red pigment left in the recesses
+const FS=(()=>{const mask=fretCanvas('#000','#fff'),w=mask.width,H=mask.height;
+  const [mc,mx]=cv(w,H),[nc,nx]=cv(w,H);mx.fillStyle='#8a4a32';mx.fillRect(0,0,w,H);nx.fillStyle='#8080ff';nx.fillRect(0,0,w,H);
+  const texs=[];const im=new Image();im.onload=()=>{
+    const [sc,sx]=cv(w,H);for(let ox=0,i=0;ox<w;ox+=256,i++){sx.save();if(i%2){sx.translate(ox+256,0);sx.scale(-1,1);}else sx.translate(ox,0);sx.drawImage(im,0,(i*97)%600,512,256,0,0,256,128);sx.restore();}
+    const S=sx.getImageData(0,0,w,H).data,K=mask.getContext('2d').getImageData(0,0,w,H).data;
+    const [bc,bx]=cv(w,H);bx.filter='blur(3px)';bx.drawImage(mask,0,0);const B=bx.getImageData(0,0,w,H).data;
+    const id=mx.createImageData(w,H),d=id.data,hg=new Float32Array(w*H);
+    for(let i=0;i<w*H;i++){const x=i%w,y=i/w|0,g=K[i*4]/255,b=B[i*4]/255,lum=(S[i*4]+S[i*4+1]+S[i*4+2])/765;
+      const chip=n2(x*3,y*3)>0.7?0.25:1,pig=(1-g)*0.85*chip*(0.75+0.4*n1(x,y)),ao=1-0.45*b*(1-g)-0.12*(1-g);
+      const tint=[1-pig*0.18,1-pig*0.78,1-pig*0.82],lift=g?1.08:1;
+      for(let k=0;k<3;k++)d[i*4+k]=clamp(S[i*4+k]*tint[k]*ao*lift,0,255);d[i*4+3]=255;
+      hg[i]=b*0.75+lum*0.25;}
+    mx.putImageData(id,0,0);nx.drawImage(normalFromH(hg,w,H,4,false),0,0);texs.forEach(t=>t.needsUpdate=true);};
+  im.src='img/world/stone.jpg';
+  return rep=>{const a=tex(mc,true,rep),n=tex(nc,false,rep);texs.push(a,n);return new T.MeshStandardMaterial({map:a,normalMap:n,roughness:0.92});};})();
+const pedSide=r=>FS([r,1]);
 const pedTop=new T.MeshStandardMaterial({map:tex(putRGB(512,512,d=>{for(let i=0;i<512*512;i++){const v=0.6+0.6*F1[i]+0.15*(F2[i]-.5);d[i*4]=78*v;d[i*4+1]=64*v;d[i*4+2]=54*v;d[i*4+3]=255;}})),roughness:0.8,normalMap:tex(normalFromH(F2,512,512,2.5),false)});
 const ped=new T.Mesh(new T.BoxGeometry(12.6,0.6,10.4),[pedSide(2),pedSide(2),pedTop,pedTop,pedSide(2.5),pedSide(2.5)]);
 ped.position.y=-0.3;ped.receiveShadow=true;ped.castShadow=true;scene.add(ped);
@@ -446,12 +462,28 @@ const WORLD=(()=>{
   // painted plaster: light ochre with a red band and a dark line at the top of each tier (v runs bottom to top)
   // canvas 1024x432 matches one u (8 units) by one v (a tier's height), so blocks keep their shape; tiles alternate mirrored
   const [pc,px]=cv(1024,432);px.fillStyle='#b88a56';px.fillRect(0,0,1024,432);
-  const paintBands=()=>{const H=432;px.globalAlpha=0.88;px.fillStyle='#c41e1e';px.fillRect(0,H*0.05,1024,H*0.15);px.fillRect(0,H*0.95,1024,H*0.05);
-    px.globalAlpha=0.92;px.fillStyle='#14968f';px.fillRect(0,0,1024,H*0.05);px.globalAlpha=1;};
+  // weathered pigment: multiplied so the stone grain shows through; noise fades it, chips knock it off, edges are ragged
+  const pig=(x,X,Y,W,H,rgb,a,seed)=>{X|=0;Y|=0;W|=0;H|=0;const c=putRGB(W,H,d=>{for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=(j*W+i)*4;
+      let al=a*(0.72+0.45*n1(i+X+seed,j+Y));if(n2((i+X)*3+seed,(j+Y)*3)>0.74)al*=0.12;const e=Math.min(j,H-1-j);if(e<4&&n2(i*5+seed,j*9)>0.45)al*=0.2;
+      d[k]=rgb[0];d[k+1]=rgb[1];d[k+2]=rgb[2];d[k+3]=clamp(al,0,1)*255;}});
+    x.save();x.globalCompositeOperation='multiply';x.drawImage(c,X,Y);x.restore();};
+  // rain grime: soft dark streaks running down from the painted band, and soil splash at the foot
+  const grime=(x,W,H,top)=>{x.save();x.globalCompositeOperation='multiply';x.filter='blur(2px)';let r=48271*7919;const R=()=>(r=(r*16807)%2147483647)/2147483647;
+    R();R();for(let i=0;i<55;i++){const sx=R()*W,len=H*(0.1+R()*0.45),g=x.createLinearGradient(0,top,0,top+len);g.addColorStop(0,`rgba(80,60,45,${0.08+R()*0.12})`);g.addColorStop(1,'rgba(80,60,45,0)');x.fillStyle=g;x.fillRect(sx,top,4+R()*14,len);}x.filter='none';
+    const g=x.createLinearGradient(0,H*0.72,0,H);g.addColorStop(0,'rgba(110,80,55,0)');g.addColorStop(1,'rgba(110,80,55,0.35)');x.fillStyle=g;x.fillRect(0,H*0.72,W,H*0.28);x.restore();};
+  const paintBands=()=>{const H=432;pig(px,0,H*0.05,1024,H*0.15,[235,52,40],0.92,0);pig(px,0,H*0.95,1024,H*0.05,[235,52,40],0.85,90);
+    pig(px,0,0,1024,H*0.05,[40,200,185],0.9,300);grime(px,1024,H,H*0.2);};
   paintBands();const plasterTex=tex(pc,true,[1,1]);plasterTex.wrapS=T.MirroredRepeatWrapping;
   {const im=new Image();im.onload=()=>{for(let i=0;i<4;i++){px.save();if(i%2){px.translate((i+1)*256,0);px.scale(-1,1);}else px.translate(i*256,0);px.drawImage(im,0,0,256,512);px.restore();}
-    paintBands();plasterTex.needsUpdate=true;};im.src='img/world/stone.jpg';}
+    paintBands();plasterTex.needsUpdate=true;
+    const n=tex(normalFromH(heightFromCanvas(pc,1.2),1024,432,3.5),false);n.wrapS=T.MirroredRepeatWrapping;plaster.normalMap=n;plaster.needsUpdate=true;
+    paintBalu(im);};im.src='img/world/stone.jpg';}
   const plaster=M.stone.clone();plaster.color.set(0xffffff);plaster.map=plasterTex;plaster.normalMap=null;plaster.roughnessMap=null;plaster.roughness=0.95;
+  // balustrades: stone painted red with a turquoise coping, one 512px tile per 2.2 units of length
+  const [bc,bx]=cv(512,512);bx.fillStyle='#a8402e';bx.fillRect(0,0,512,512);const baluTex=tex(bc,true,[1,1]);baluTex.wrapS=baluTex.wrapT=T.MirroredRepeatWrapping;
+  const baluMat=new T.MeshStandardMaterial({map:baluTex,roughness:0.93});
+  function paintBalu(im){bx.drawImage(im,0,200,512,512,0,0,512,512);pig(bx,0,52,512,460,[235,52,40],0.9,40);pig(bx,0,0,512,52,[40,200,185],0.9,500);grime(bx,512,512,52);
+    baluTex.needsUpdate=true;const n=tex(normalFromH(heightFromCanvas(bc,1.2),512,512,3.5),false);n.wrapS=n.wrapT=T.MirroredRepeatWrapping;baluMat.normalMap=n;baluMat.needsUpdate=true;}
 
   // temple: 4 stepped, slightly battered tiers (boxes with the top ring pulled in)
   const tierTop=new T.MeshStandardMaterial({map:ld('flagstone.jpg'),color:lin(0xf2e2c8).clone(),roughness:0.95});
@@ -477,9 +509,11 @@ const WORLD=(()=>{
   const steps=inst(new T.BoxGeometry(1,1,1),stepMat,2*N,'steps');
   for(let s=0;s<2;s++){const sg=s?1:-1;for(let i=0;i<N;i++){const yt=Y0-i*rise,zc=sg*(S0+(i+0.5)*run);put(steps,s*N+i,0,yt-1.0,zc,SW,2.0,run);}}
   const len=Math.hypot(Y0-YP,S1-S0),ang=Math.atan2(Y0-YP,S1-S0);
-  const balu=inst(new T.BoxGeometry(1,1,1),plaster,4,'balustrades');
+  const BL=len+0.6,bgeo=new T.BoxGeometry(0.9,2.2,BL),buv=bgeo.attributes.uv;
+  for(let k=0;k<buv.count;k++){const f=k>>2,u=buv.getX(k),v=buv.getY(k);if(f<2)buv.setXY(k,u*BL/2.2,v);else if(f<4)buv.setXY(k,v*BL/2.2,0.3+u*0.15);else buv.setXY(k,u*0.4,v);}
+  const balu=inst(bgeo,baluMat,4,'balustrades');
   for(let s=0;s<2;s++)for(let e=0;e<2;e++){const sg=s?1:-1,ex=e?1:-1;
-    dummy.position.set(ex*(SW/2+0.45),(Y0+YP)/2-0.55,sg*(S0+S1)/2);dummy.rotation.set(sg*ang,0,0);dummy.scale.set(0.9,2.2,len+0.6);dummy.updateMatrix();balu.setMatrixAt(s*2+e,dummy.matrix);}
+    dummy.position.set(ex*(SW/2+0.45),(Y0+YP)/2-0.55,sg*(S0+S1)/2);dummy.rotation.set(sg*ang,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();balu.setMatrixAt(s*2+e,dummy.matrix);}
   temple.add(steps,balu);
 
   // plaza: pale flagstones, a slab whose top is the plaza floor
@@ -583,6 +617,22 @@ const WORLD=(()=>{
   haze(-11,-13.9,0.22,0.32);
   {const g=hx.createLinearGradient(0,CY(-13.9),0,HH);g.addColorStop(0,'rgba(99,62,50,0.4)');g.addColorStop(1,SHORE);hx.fillStyle=g;hx.fillRect(0,CY(-13.9),HW,HH-CY(-13.9));}
   const htex=tex(hc);htex.wrapS=T.RepeatWrapping;htex.generateMipmaps=false;htex.minFilter=T.LinearFilter; // single-level: saves ~2.7 MB GPU
+  {// photo horizon (img/world/pano-*.jpg, made in Gemini) replaces the painting once both load. Three 120-degree panels:
+   // the sunset photo centred on the sun, then the volcano photo mirrored and plain (the mirror join is seamless);
+   // the sunset panel's sides fade over the volcano panels. Each photo's own foreground (reeds, near fields) is cropped
+   // below the ring's shoreline, so only far hills and mountains show and they read as distant.
+    const ims=['pano-sunset.jpg','pano-volcano.jpg'].map(f=>{const im=new Image();im.src='img/world/'+f;return im;});let left=2;
+    const go=()=>{if(--left)return;const [S,V]=ims,PW=HW/3,F=170,DH=620,shore=CY(-13.9),s0=sunX-0.625*PW;
+      const draw=(im,x,w,mir,shoreFrac)=>wrapX(()=>{const y=shore-shoreFrac*DH;hx.save();if(mir){hx.translate(x+w,0);hx.scale(-1,1);hx.drawImage(im,0,y,w,DH);}else hx.drawImage(im,x,y,w,DH);hx.restore();});
+      hx.clearRect(0,0,HW,HH);
+      draw(V,s0+PW-F,PW+F,true,0.655);draw(V,s0+2*PW,PW+F,false,0.655);
+      const [pc2,px2]=cv(Math.ceil(PW),HH);px2.drawImage(S,0,shore+4-0.675*DH,PW,DH);
+      const g=px2.createLinearGradient(0,0,PW,0);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(F/PW,'#000');g.addColorStop(1-F/PW,'#000');g.addColorStop(1,'rgba(0,0,0,0)');
+      px2.globalCompositeOperation='destination-in';px2.fillStyle=g;px2.fillRect(0,0,PW,HH);wrapX(()=>hx.drawImage(pc2,s0,0));
+      // sky fades out at the top so the sunset sky dome shows above the mountains
+      const t=hx.createLinearGradient(0,0,0,HH);t.addColorStop(0,'rgba(0,0,0,0)');t.addColorStop(0.3,'#000');t.addColorStop(1,'#000');
+      hx.save();hx.globalCompositeOperation='destination-in';hx.fillStyle=t;hx.fillRect(0,0,HW,HH);hx.restore();htex.needsUpdate=true;};
+    ims.forEach(im=>{im.onload=go;});}
   const horizon=new T.Mesh(new T.CylinderGeometry(HR,HR,HHT,64,1,true),new T.MeshBasicMaterial({map:htex,side:T.BackSide,fog:false,transparent:true,depthWrite:false,toneMapped:false}));
   horizon.position.y=HB+HHT/2;horizon.renderOrder=-2;horizon.name='horizon';group.add(horizon); // first of the transparent pass, depth-tested so all world objects stay in front
 

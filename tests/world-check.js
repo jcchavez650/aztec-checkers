@@ -145,10 +145,10 @@ checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
     H.updateMatrixWorld(true);const p=H.localToWorld(new THREE.Vector3(0,0,H.geometry.parameters.radiusTop));return Math.atan2(p.x,p.z)+Math.PI;});
   if(th===null)throw new Error('WORLD.horizon missing');
   const prev=await page.evaluate(()=>{const c=window.__azc.cam;return {th:c.th,ph:c.ph,dist:c.dist,tTh:c.tTh,tPh:c.tPh,tDist:c.tDist,user:c.user};});
-  let res;
-  try{
-    await ctx.setView(page,{th,ph:1.3});
-    res=await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>{
+  let res,ctrl=0;
+  const measure=async t=>{
+    await ctx.setView(page,{th:t,ph:1.3});
+    return page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>{
       const z=window.__azc,H=z.WORLD.horizon,P=H.geometry.parameters,cam=z.camera;
       z.renderer.setRenderTarget(null);z.renderer.render(z.scene,cam);
       const gl=z.renderer.getContext(),W=gl.drawingBufferWidth,Hh=gl.drawingBufferHeight;
@@ -163,14 +163,18 @@ checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
       // take the worst row
       const rows=[];for(let row=0;row<n;row++){let m=0;for(let c=3;c<=5;c++)m=Math.max(m,Math.abs(L(row,c)-(L(row,c-3)+L(row,c+3))/2));rows.push(m);}
       rows.sort((a,b)=>a-b);
-      r({diff:rows[n-1],p95:rows[Math.floor(0.95*(n-1))],sx,y0,y1});})));
+      r({diff:rows[n-1],p95:rows[Math.floor(0.95*(n-1))],sx,y0,y1});})));};
+  try{
+    res=await measure(th);
+    // photo horizons have real fine detail, so compare the wrap point with ordinary columns of the same ring
+    for(const d of [-0.45,-0.2,0.2,0.45]){const c=await measure(th+d);if(!c.err)ctrl=Math.max(ctrl,c.diff);}
   }finally{
     await page.evaluate(p=>Object.assign(window.__azc.cam,p),prev);
     await page.waitForTimeout(300);
   }
   if(res.err)throw new Error(res.err);
-  console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, max |dL| ${res.diff.toFixed(2)} (p95 ${res.p95.toFixed(2)})`);
-  if(!(res.diff<12))throw new Error('seam luminance step '+res.diff.toFixed(2));
+  console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, max |dL| ${res.diff.toFixed(2)} (p95 ${res.p95.toFixed(2)}), elsewhere ${ctrl.toFixed(2)}`);
+  if(!(res.diff<Math.max(12,1.25*ctrl)))throw new Error('seam luminance step '+res.diff.toFixed(2));
 }});
 checks.push({name:'version 8',fn:async page=>{
   const t=await page.evaluate(()=>{const e=document.querySelector('.ver');return e&&e.textContent;});
