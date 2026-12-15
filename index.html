@@ -569,7 +569,7 @@ const WORLD=(()=>{
     hx.fillStyle='rgba(56,52,30,0.55)';hx.fillRect(0,y1-3,HW,3);} // reed line at the water
   haze(-11,-13.9,0.22,0.32);
   {const g=hx.createLinearGradient(0,CY(-13.9),0,HH);g.addColorStop(0,'rgba(99,62,50,0.4)');g.addColorStop(1,SHORE);hx.fillStyle=g;hx.fillRect(0,CY(-13.9),HW,HH-CY(-13.9));}
-  const htex=tex(hc);htex.wrapS=T.RepeatWrapping;
+  const htex=tex(hc);htex.wrapS=T.RepeatWrapping;htex.generateMipmaps=false;htex.minFilter=T.LinearFilter; // single-level: saves ~2.7 MB GPU
   const horizon=new T.Mesh(new T.CylinderGeometry(HR,HR,HHT,64,1,true),new T.MeshBasicMaterial({map:htex,side:T.BackSide,fog:false,transparent:true,depthWrite:false,toneMapped:false}));
   horizon.position.y=HB+HHT/2;horizon.renderOrder=-2;horizon.name='horizon';group.add(horizon); // first of the transparent pass, depth-tested so all world objects stay in front
 
@@ -587,10 +587,10 @@ const WORLD=(()=>{
   const flock=[];for(let i=0;i<8;i++)flock.push({cx:R(-8,8),cz:R(-8,8),r:R(30,50),a:R(6.28),w:(R()<0.5?-1:1)*R(3.5,5)/40,y:R(6.5,9.5),f:R(6.28),s:R(0.8,1.1)});
   const birds=inst(bg,new T.MeshBasicMaterial({color:lin(0x241812).clone(),side:T.DoubleSide}),flock.length,'birds');
   // smoke: 5 thin columns of soft puffs over the city (one Points, per-vertex alpha)
-  const NP=16,stacks=[];for(let i=0;i<5;i++){const s=spots[Math.floor(R(spots.length))];stacks.push([s[0],s[1]]);}
+  const NP=8,stacks=[];for(let i=0;i<5;i++){const s=spots[Math.floor(R(spots.length))];stacks.push([s[0],s[1]]);}
   const sp=new Float32Array(stacks.length*NP*3),sc=new Float32Array(stacks.length*NP*4);
   const sgeo=new T.BufferGeometry();sgeo.setAttribute('position',new T.BufferAttribute(sp,3));sgeo.setAttribute('color',new T.BufferAttribute(sc,4));
-  const smoke=new T.Points(sgeo,new T.PointsMaterial({size:4.2,map:tex(glowCanvas([[0,'rgba(255,255,255,.8)'],[0.6,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']])),transparent:true,depthWrite:false,vertexColors:true}));
+  const smoke=new T.Points(sgeo,new T.PointsMaterial({size:2.5,map:tex(glowCanvas([[0,'rgba(255,255,255,.8)'],[0.6,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']])),transparent:true,depthWrite:false,vertexColors:true}));
   smoke.frustumCulled=false;smoke.name='smoke';group.add(smoke);
   for(let k=0;k<sc.length;k+=4){sc[k]=0.74;sc[k+1]=0.72;sc[k+2]=0.74;}
   const animate=time=>{ // plain loops and the shared dummy: nothing allocated per frame
@@ -613,7 +613,7 @@ const WORLD=(()=>{
     for(let i=0;i<n;i++){mw.copy(o.matrixWorld);if(o.isInstancedMesh){o.getMatrixAt(i,im);mw.multiply(im);}
       for(let k=0;k<p.count;k++){v.fromBufferAttribute(p,k).applyMatrix4(mw);radius=Math.max(radius,Math.hypot(v.x,v.z));}}});
   return {group,temple,city,chinampas,water,horizon,canoes,birds,smoke,radius,
-    update(dt,time){wn.offset.set(time*0.006,time*0.004);animate(time);}};
+    update(dt,time){if(RM)return;wn.offset.set(time*0.006,time*0.004);animate(time);}};
 })();
 
 /* ---------- piece models ---------- */

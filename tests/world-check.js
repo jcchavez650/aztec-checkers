@@ -128,6 +128,15 @@ checks.push({name:'low view filled',fn:async(page,ctx)=>{
   }
   if(bad.length)throw new Error(bad.join('; '));
 }});
+checks.push({name:'sw shell has three scripts',fn:async()=>{
+  const get=u=>new Promise((ok,no)=>http.get(`http://localhost:${PORT}${u}`,r=>{let b='';r.on('data',d=>b+=d);r.on('end',()=>ok(b));}).on('error',no));
+  const sw=await get('/sw.js'),html=await get('/index.html');
+  const urls=[...new Set(html.match(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@0\.128\.0\/[^"']+\.js/g)||[])];
+  if(urls.length<5)throw new Error('found only '+urls.length+' three urls in index.html');
+  const shell=(sw.match(/SHELL=\[[^\]]*\]/)||[''])[0];
+  const missing=urls.filter(u=>!shell.includes(u));
+  if(missing.length)throw new Error(missing.length+' three scripts missing from SHELL: '+missing.join(', '));
+}});
 // Painted horizon wrap point: turn the camera so the canvas seam (cylinder u=0, local +z) is straight ahead,
 // then compare the luminance of the 2 columns left of the seam's screen x with the 2 columns right of it,
 // over the rows where the ring is on screen.
