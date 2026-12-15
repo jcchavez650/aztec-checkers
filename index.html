@@ -144,7 +144,8 @@ label.chk input{width:20px;height:20px;accent-color:#e8b64e}
     <p class="rules" id="onStatus" aria-live="polite"></p>
     <p id="onCode"></p>
     <div class="modes"><button id="bOnCont" class="m-on" hidden><b>Continue the game</b><span>Pick up where you left off</span></button>
-      <button id="bInvite" class="m-on" hidden><b>Invite your opponent</b><span>Send them the game link by text or chat</span></button></div>
+      <button id="bInvite" class="m-on" hidden><b>Invite your opponent</b><span>Send them the game link by text or chat</span></button>
+      <button id="bNotify" class="m-on" hidden><b>🔔 Notify me when it’s my turn</b><span>Get an alert on this phone</span></button></div>
     <p class="rules" id="onNewLab"></p>
     <div class="modes">
       <button class="m-az" data-side="0"><b>Lead the Aztecs</b><span>Jade and gold — moves first</span></button>
@@ -875,6 +876,31 @@ setInterval(()=>{if(NET.on&&!document.hidden)refresh();},20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 window.addEventListener('online',refresh);
 
+/* ---------- push notifications ---------- */
+const VAPID_PUB='BCtRAFNoMbhuvylmQxNaH6_gmDqEzgbNochO9H4viefWErn5usaNAcHKUCA8SUOzuSE_8rty3uADQ8Ky7__PNEE';
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches||navigator.standalone===true;
+const pushOn=code=>localStorage.getItem('azc-push-'+code)==='1';
+function b64u(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0));}
+async function pushSubscribe(code,quiet){
+  if(!pushOK()||!code||NET.side<0)return false;
+  try{
+    if(Notification.permission!=='granted'){if(quiet)return false;if(await Notification.requestPermission()!=='granted'){toast('Notifications are blocked — allow them in your phone’s settings',true);renderOnl();return false;}}
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+    const {error}=await sbc().rpc('azc_subscribe',{p_code:code,p_token:token(),p_sub:sub.toJSON()});
+    if(error)throw error;
+    localStorage.setItem('azc-push-'+code,'1');if(!quiet)toast('🔔 You’ll get an alert when it’s your turn');renderOnl();return true;
+  }catch(e){if(!quiet)toast('Couldn’t turn on alerts on this device',true);return false;}
+}
+async function notifyClick(){
+  if(isIOS()&&!standalone()){alert('To get turn alerts on iPhone or iPad: tap the Share button, choose “Add to Home Screen”, then open the game from your Home Screen and tap this button again.');return;}
+  if(!pushOK()){toast('This browser can’t show notifications',true);return;}
+  pushSubscribe(NET.code,false);
+}
+
 /* opens the online panel and loads this device's game (or the one in an invite link) */
 async function netOpen(){
   NET.err=null;const code=myCode();
@@ -891,13 +917,15 @@ async function netOpen(){
     else{NET.doc=rowToDoc(row);setCode(code);subscribe(code);}
   }catch(e){NET.err=/no such game/.test(e.message||'')?'That game wasn’t found. Check the link, or start a new game.':'Can’t reach the game server. Check your internet connection and try again.';}
   NET.loading=false;renderOnl();
+  if(NET.code&&NET.side>=0)pushSubscribe(NET.code,true);
 }
 function renderOnl(){
   const d=NET.doc,mine=NET.side,sp=$('#bOnline span'),st=$('#onStatus'),cont=$('#bOnCont'),lab=$('#onNewLab'),inv=$('#bInvite'),codeEl=$('#onCode');
   let menu='Make your move, close the game, and come back when it’s your turn';
   if(d&&mine>=0&&!d.over)menu=d.t===mine?'⚔ It’s your move!':'Game in progress — waiting for your opponent';
   sp.textContent=menu;$('#bOnline').classList.toggle('yours',!!(d&&mine>=0&&!d.over&&d.t===mine));
-  inv.hidden=!d||mine<0;codeEl.textContent=d?'Game code '+d.code:'';
+  inv.hidden=!d||mine<0;
+  const nb=$('#bNotify');nb.hidden=!d||mine<0||d.over||pushOn(d.code)||(typeof Notification!=='undefined'&&Notification.permission==='denied');codeEl.textContent=d?'Game code '+d.code:'';
   if(NET.loading){st.textContent='Loading your game…';cont.hidden=true;return;}
   if(NET.err){st.textContent=NET.err;cont.hidden=true;lab.textContent='Start a new game';return;}
   if(!d){st.textContent='No game yet. Pick your army to start one, then tap Invite to send the link to the other player.';cont.hidden=true;lab.textContent='Start a game';return;}
@@ -927,6 +955,7 @@ async function netStart(side){
   if(error||!code){$('#onStatus').textContent='Couldn’t create the game. Check your internet and try again.';return;}
   localStorage.setItem('azc-side-'+code,String(side));NET.side=side;setCode(code);subscribe(code);
   const d={...st,seats:[side===0,side===1],code};NET.doc=d;renderOnl();netEnter(d,side,true);
+  pushSubscribe(code,true);
   setTimeout(invite,2200);
 }
 async function invite(){
@@ -1036,6 +1065,7 @@ $('#bAgain').addEventListener('click',()=>{if(G.mode==='online'&&NET.on)netNewGa
 function openOnline(){auInit();$('#menu').classList.add('hide');$('#win').classList.add('hide');$('#onl').classList.remove('hide');netOpen();}
 $('#bOnline').addEventListener('click',openOnline);
 $('#bInvite').addEventListener('click',invite);
+$('#bNotify').addEventListener('click',notifyClick);
 window.addEventListener('hashchange',()=>{if(hashCode()&&hashCode()!==NET.code){netLeave();openOnline();}});
 $('#bOnCont').addEventListener('click',netContinue);
 $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#menu').classList.remove('hide');});

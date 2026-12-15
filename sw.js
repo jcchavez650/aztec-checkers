@@ -1,5 +1,5 @@
 // Aztec Checkers service worker: the app works offline (except online games)
-const VERSION='azc-v1';
+const VERSION='azc-v2';
 const SHELL=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','img/battle.jpg','img/capitan.jpg','img/eagle.jpg','img/soldier.jpg','img/tlatoani.jpg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
@@ -10,4 +10,18 @@ self.addEventListener('fetch',e=>{
     e.respondWith(fetch(r).then(res=>{const c=res.clone();caches.open(VERSION).then(x=>x.put('index.html',c));return res;}).catch(()=>caches.match('index.html')));return;}
   // everything else: saved copy first, then network (and save it)
   e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>{if(res.ok||res.type==='opaque'){const c=res.clone();caches.open(VERSION).then(x=>x.put(r,c));}return res;})));
+});
+
+// "your move" alerts sent by the game server
+self.addEventListener('push',e=>{
+  let d={};try{d=e.data?e.data.json():{};}catch(err){d={body:e.data&&e.data.text()};}
+  e.waitUntil(self.registration.showNotification(d.title||'⚔ Your move!',{
+    body:d.body||'Your opponent has moved.',icon:'icons/icon-192.png',badge:'icons/icon-192.png',
+    tag:d.tag||'azc',renotify:true,data:{url:d.url||'./'}}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();const url=new URL(e.notification.data&&e.notification.data.url||'./',self.location).href;
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{
+    for(const c of list){if(c.url.startsWith(self.registration.scope)){return c.navigate(url).then(x=>(x||c).focus()).catch(()=>c.focus());}}
+    return clients.openWindow(url);}));
 });
