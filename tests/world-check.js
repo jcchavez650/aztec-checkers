@@ -76,18 +76,23 @@ function serve(){
     const page=await ctxB.newPage();
     const errors=[];
     page.on('pageerror',e=>errors.push(String(e)));
-    page.on('console',m=>{if(m.type()==='error'&&!/GL Driver Message/.test(m.text())&&!/Failed to load resource|ERR_FAILED/.test(m.text()))errors.push(m.text());});
+    const blocked=new Set(); // URLs this harness itself aborts; their load errors are expected
+    page.on('console',m=>{
+      if(m.type()!=='error'||/GL Driver Message/.test(m.text()))return;
+      if(/Failed to load resource/.test(m.text())&&blocked.has(m.location().url))return;
+      errors.push(m.text()+' '+m.location().url);
+    });
     await page.route('**/*',route=>{
       const u=new URL(route.request().url());
       if(u.hostname==='cdn.jsdelivr.net'){
         const m=u.pathname.match(/\/npm\/three@0\.128\.0\/(.*)$/);
         const f=m&&path.join(THREE_DIR,m[1]);
         if(f&&fs.existsSync(f))return route.fulfill({status:200,contentType:'text/javascript',body:fs.readFileSync(f)});
-        return route.abort();
+        blocked.add(route.request().url());return route.abort();
       }
-      if(u.hostname!=='localhost'&&u.hostname!=='127.0.0.1')return route.abort();
+      if(u.hostname!=='localhost'&&u.hostname!=='127.0.0.1'){blocked.add(route.request().url());return route.abort();}
       if(u.pathname.endsWith('/supabase.js'))return route.fulfill({status:200,contentType:'text/javascript',body:''});
-      if(u.pathname.endsWith('/sw.js'))return route.abort();
+      if(u.pathname.endsWith('/sw.js')){blocked.add(route.request().url());return route.abort();}
       return route.continue();
     });
     await page.goto(`http://localhost:${PORT}/index.html?test`);
