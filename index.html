@@ -68,6 +68,7 @@ h2{font:900 clamp(28px,6vw,44px)/1.05 Cinzel,serif;margin:0 0 8px;color:#f3c868}
 label.chk{display:inline-flex;gap:8px;align-items:center;cursor:pointer;min-height:44px;font-size:15px}
 label.chk input{width:20px;height:20px;accent-color:#e8b64e}
 .rules{font-size:14px;opacity:.75;margin:12px 0 0}
+.ver{font-size:12px;opacity:.45;text-align:center;margin:10px 0 0}
 #menu{background:linear-gradient(180deg,rgba(8,5,3,.35),rgba(8,5,3,.78) 60%,rgba(8,5,3,.92)),url(img/battle.jpg) center 40%/cover}
 .roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 16px}
 .roster figure{margin:0;border-radius:12px;overflow:hidden;border:1px solid var(--c);background:#000;--c:rgba(232,182,78,.4)}
@@ -510,9 +511,9 @@ const GradeShader={uniforms:{tDiffuse:{value:null},exposure:{value:1.05},time:{v
     c*=1.0-0.42*smoothstep(0.08,0.55,r2);
     c+=(hash(vUv*vec2(1733.0,977.0)+fract(time))-0.5)*0.018;
     gl_FragColor=vec4(c,1.0);}`};
-let composer=null,bokeh=null,bloom=null,grade=null,fxaa=null;
+let composer=null,bokeh=null,bloom=null,grade=null,fxaa=null,DEPTH_BITS=0,DEPTH_LOW=false;
 function buildPost(){
-  if(composer||!POST_OK)return;
+  if(composer||!POST_OK||DEPTH_LOW)return;
   const w=wrap.clientWidth,h=wrap.clientHeight;
   const ext=renderer.capabilities.isWebGL2||renderer.extensions.get('EXT_color_buffer_half_float');
   const rt=new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:ext?T.HalfFloatType:T.UnsignedByteType,
@@ -525,6 +526,14 @@ function buildPost(){
   bloom=new T.UnrealBloomPass(new T.Vector2(w,h),0.38,0.4,2.2);composer.addPass(bloom);
   grade=new T.ShaderPass(GradeShader);composer.addPass(grade);
   fxaa=new T.ShaderPass(T.FXAAShader);composer.addPass(fxaa);
+  // safety check: if this GPU gave the effects buffer a low-precision depth buffer (some Samsung/Mali phones),
+  // the board sinks into the table. Measure it, and if it's under 24 bits draw straight to the screen instead.
+  try{
+    if(renderer.capabilities.isWebGL2){const gl=renderer.getContext();renderer.setRenderTarget(rt);
+      const bits=gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_STENCIL_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE);
+      renderer.setRenderTarget(null);DEPTH_BITS=bits;
+      if(bits&&bits<24){composer.passes.forEach(p=>p.dispose&&p.dispose());composer=null;DEPTH_LOW=true;}}
+  }catch(e){renderer.setRenderTarget(null);}
 }
 function applyQuality(save){
   if(HQ)buildPost();
@@ -1077,6 +1086,7 @@ $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#
 document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>netStart(+b.dataset.side)));
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 5';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});
