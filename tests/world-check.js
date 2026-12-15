@@ -103,6 +103,62 @@ checks.push({name:'top-down covered',fn:async(page,ctx)=>{
   }
   if(bad.length)throw new Error(bad.join('; '));
 }});
+// Low tilt from 8 sides: render raw with a magenta background; the bottom 60% of the frame must be all world
+// (water, shore, horizon ring): any magenta sample is a gap where the sky shows through below the horizon.
+checks.push({name:'low view filled',fn:async(page,ctx)=>{
+  const prev=await page.evaluate(()=>{const c=window.__azc.cam;return {th:c.th,ph:c.ph,dist:c.dist,tTh:c.tTh,tPh:c.tPh,tDist:c.tDist,user:c.user};});
+  const bad=[];
+  try{
+    for(let s=0;s<8;s++){const th=s*Math.PI/4;
+      await ctx.setView(page,{th,ph:1.3});
+      const n=await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>{
+        const z=window.__azc,bg=z.scene.background;z.scene.background=new THREE.Color(0xff00ff);
+        try{z.renderer.setRenderTarget(null);z.renderer.render(z.scene,z.camera);
+          const gl=z.renderer.getContext(),W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,px=new Uint8Array(4);let k=0;
+          for(let i=0;i<20;i++)for(let j=0;j<20;j++){ // GL rows count from the bottom: j covers the bottom 60%
+            gl.readPixels(Math.floor((i+0.5)*W/20),Math.floor((j+0.5)*0.6*H/20),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+            if(Math.abs(px[0]-255)<=10&&px[1]<=10&&Math.abs(px[2]-255)<=10)k++;}
+          r(k);}
+        finally{z.scene.background=bg;}})));
+      if(n)bad.push(`th=${th.toFixed(2)}: ${n}/400 sky samples`);
+    }
+  }finally{
+    await page.evaluate(p=>Object.assign(window.__azc.cam,p),prev);
+    await page.waitForTimeout(300);
+  }
+  if(bad.length)throw new Error(bad.join('; '));
+}});
+// Painted horizon wrap point: turn the camera so the canvas seam (cylinder u=0, local +z) is straight ahead,
+// then compare the luminance of the 2 columns left of the seam's screen x with the 2 columns right of it,
+// over the rows where the ring is on screen.
+checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
+  const th=await page.evaluate(()=>{const H=window.__azc.WORLD&&window.__azc.WORLD.horizon;if(!H)return null;
+    H.updateMatrixWorld(true);const p=H.localToWorld(new THREE.Vector3(0,0,H.geometry.parameters.radiusTop));return Math.atan2(p.x,p.z)+Math.PI;});
+  if(th===null)throw new Error('WORLD.horizon missing');
+  const prev=await page.evaluate(()=>{const c=window.__azc.cam;return {th:c.th,ph:c.ph,dist:c.dist,tTh:c.tTh,tPh:c.tPh,tDist:c.tDist,user:c.user};});
+  let res;
+  try{
+    await ctx.setView(page,{th,ph:1.3});
+    res=await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>{
+      const z=window.__azc,H=z.WORLD.horizon,P=H.geometry.parameters,cam=z.camera;
+      z.renderer.setRenderTarget(null);z.renderer.render(z.scene,cam);
+      const gl=z.renderer.getContext(),W=gl.drawingBufferWidth,Hh=gl.drawingBufferHeight;
+      const scr=y=>{const v=H.localToWorld(new THREE.Vector3(0,y,P.radiusTop)).project(cam);return [(v.x+1)/2*W,(v.y+1)/2*Hh];};
+      const lo=scr(-P.height/2+0.4),hi=scr(P.height/2),sx=Math.round(lo[0]);
+      const y0=Math.max(0,Math.ceil(lo[1])),y1=Math.min(Hh-1,Math.floor(hi[1]));
+      if(y1-y0<10)return r({err:`seam rows ${y0}..${y1}`});
+      const n=y1-y0+1,px=new Uint8Array(4*5*n);gl.readPixels(sx-2,y0,5,n,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      const L=(row,c)=>{const o=(row*5+c)*4;return 0.2126*px[o]+0.7152*px[o+1]+0.0722*px[o+2];};
+      let d=0;for(let row=0;row<n;row++)d+=Math.abs((L(row,0)+L(row,1))/2-(L(row,3)+L(row,4))/2);
+      r({diff:d/n,sx,y0,y1});})));
+  }finally{
+    await page.evaluate(p=>Object.assign(window.__azc.cam,p),prev);
+    await page.waitForTimeout(300);
+  }
+  if(res.err)throw new Error(res.err);
+  console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, mean |dL| ${res.diff.toFixed(2)}`);
+  if(!(res.diff<12))throw new Error('seam luminance step '+res.diff.toFixed(2));
+}});
 // --- later tasks append checks above this line ---
 
 function serve(){
@@ -164,7 +220,7 @@ function serve(){
       catch(e){failed++;console.log(`FAIL ${c.name} [${key}]: ${e.message.split('\n')[0]}`);}
     }
     if(shotsDir){fs.mkdirSync(shotsDir,{recursive:true});await page.screenshot({path:path.join(shotsDir,`default-${key}.png`)});
-      const views=[['low-th0',{th:0,ph:1.3}],['low-th90',{th:Math.PI/2,ph:1.3}],['low-th180',{th:Math.PI,ph:1.3}],['low-th270',{th:3*Math.PI/2,ph:1.3}],['top-th0',{th:0,ph:0.2,dist:48}]];
+      const views=[['low-th0',{th:0,ph:1.3}],['low-th90',{th:Math.PI/2,ph:1.3}],['low-th180',{th:Math.PI,ph:1.3}],['low-th270',{th:3*Math.PI/2,ph:1.3}],['top-th0',{th:0,ph:0.2,dist:48}],['low-far-th270',{th:3*Math.PI/2,ph:1.3,dist:48}],['low-far-th45',{th:Math.PI/4,ph:1.3,dist:48}]];
       for(const [nm,v] of views){await setView(page,v);await page.waitForTimeout(400);await page.screenshot({path:path.join(shotsDir,`${nm}-${key}.png`)});}}
     await ctxB.close();
   }

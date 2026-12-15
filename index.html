@@ -523,6 +523,86 @@ const WORLD=(()=>{
   const water=new T.Mesh(new T.CircleGeometry(87.5,96),new T.MeshStandardMaterial({color:lin(0x2e4440).clone(),roughness:0.18,metalness:0.2,normalMap:wn,normalScale:new T.Vector2(0.5,0.5),envMapIntensity:1.1}));
   water.rotation.x=-Math.PI/2;water.position.y=YW;water.name='water';group.add(water);
 
+  // painted far shore: an open ring just inside the water's edge (so the ring hides the rim), bottom 0.3 under
+  // the water. Canvas x = azimuth atan2(x,z) (the cylinder's u), canvas y = height; everything random is drawn
+  // three times (offset by +-width) and every sideways function is periodic, so the wrap point at u=0 is seamless.
+  const HR=86,HB=YW-0.3,HHT=40,HW=4096,HH=512,[hc,hx]=cv(HW,HH);
+  const CY=y=>(HB+HHT-y)/HHT*HH,AZ=a=>(((a/(2*Math.PI))%1)+1)%1*HW;
+  const wrapX=fn=>{for(const o of [-HW,0,HW]){hx.save();hx.translate(o,0);fn();hx.restore();}};
+  const wave=terms=>x=>terms.reduce((s,[a,k,p])=>s+a*Math.sin(2*Math.PI*k*x/HW+p),0); // k integer: periodic over HW
+  const sunX=AZ(Math.atan2(SUN.x,SUN.z)),volX=sunX-HW/2; // volcanoes on the side away from the sun
+  const SHORE='#633e32'; // fogged lake colour at the ring's foot (measured), so the shore line melts into the water
+  {// sky haze: opaque behind the hills, fading to transparent at the top so the sunset sky shows above
+    const g=hx.createLinearGradient(0,0,0,HH);g.addColorStop(0,'rgba(176,104,96,0)');g.addColorStop(CY(18)/HH,'rgba(176,104,96,0)');
+    g.addColorStop(CY(8)/HH,'rgba(196,116,92,0.85)');g.addColorStop(CY(2)/HH,'rgba(214,136,96,1)');g.addColorStop(1,'rgba(222,150,104,1)');
+    hx.fillStyle=g;hx.fillRect(0,0,HW,HH);
+    wrapX(()=>{const r=hx.createRadialGradient(sunX,CY(9),0,sunX,CY(9),700);r.addColorStop(0,'rgba(255,214,150,0.95)');r.addColorStop(0.25,'rgba(250,180,110,0.55)');r.addColorStop(1,'rgba(240,150,100,0)');
+      hx.save();hx.translate(sunX,CY(9));hx.scale(1,0.45);hx.translate(-sunX,-CY(9));hx.fillStyle=r;hx.fillRect(sunX-700,CY(9)-700,1400,1400);hx.restore();});}
+  {// two snow-capped volcanoes ~40 deg apart: a tall cone and a long sleeping ridge, lit pink by the sun behind the viewer
+    const sep=HW*40/360,cone=[[volX-sep/2,CY(2.5),270,1]],ridge=[[volX+sep/2-170,CY(-0.8),190,0.9],[volX+sep/2,CY(0.2),240,1],[volX+sep/2+170,CY(-1.2),190,0.9]];
+    const prof=(list,x)=>list.reduce((m,[cx,top,w,p])=>{const d=Math.abs(x-cx)/w;if(d>=1)return m;const h=(CY(-13)-top)*Math.pow(1-d,1.5*p);return Math.min(m,CY(-13)-Math.min(h,(CY(-13)-top)*0.97));},CY(-13));
+    [cone,ridge].forEach(list=>wrapX(()=>{const x0=list[0][0]-list[0][2],x1=list[list.length-1][0]+list[list.length-1][2];
+      hx.beginPath();hx.moveTo(x0,CY(-13));for(let x=x0;x<=x1;x+=2)hx.lineTo(x,prof(list,x));hx.lineTo(x1,CY(-13));hx.closePath();
+      hx.fillStyle='#8c6874';hx.fill();hx.save();hx.clip();
+      const top=Math.min(...list.map(v=>v[1])),snow=top+(CY(-13)-top)*0.33;
+      hx.beginPath();hx.moveTo(x0,0);for(let x=x0;x<=x1;x+=6)hx.lineTo(x,snow+14*Math.sin(x*0.31)+(Math.sin(x*0.077)>0.3?22:0)*Math.abs(Math.sin(x*0.9)));hx.lineTo(x1,0);hx.closePath();
+      hx.fillStyle='#f4d4c6';hx.fill();
+      const sh=hx.createLinearGradient(x0,0,x1,0);sh.addColorStop(0,'rgba(90,60,90,0)');sh.addColorStop(1,'rgba(90,60,90,0.28)');hx.fillStyle=sh;hx.fillRect(x0,0,x1-x0,HH);hx.restore();}));}
+  const haze=(y0,y1,a0,a1)=>{const g=hx.createLinearGradient(0,CY(y0),0,CY(y1));g.addColorStop(0,`rgba(214,140,104,${a0})`);g.addColorStop(1,`rgba(214,140,104,${a1})`);
+    hx.save();hx.globalCompositeOperation='source-atop';hx.fillStyle=g;hx.fillRect(0,CY(y0),HW,CY(y1)-CY(y0));hx.restore();};
+  haze(8,-13,0.5,0.32);
+  // terraced hills: two ranges of stacked bands that follow the ridge, with dark contour lines between terraces
+  const terr=(ridge,base,cols,line,step)=>{
+    for(let j=0;CY(base)+j*step<CY(-12.5);j++){hx.beginPath();hx.moveTo(0,HH);for(let x=0;x<=HW;x+=8)hx.lineTo(x,ridge(x)+j*step+(j?1.5*Math.sin(2*Math.PI*33*x/HW+j):0));hx.lineTo(HW,HH);hx.closePath();
+      hx.fillStyle=cols[j%cols.length];hx.fill();if(j){hx.strokeStyle=line;hx.lineWidth=1.2;hx.stroke();}}};
+  const far=wave([[22,3,0.4],[14,7,2.1],[8,13,4.0],[5,29,1.3]]),near=wave([[10,5,1.0],[8,11,3.3],[5,23,0.2],[3,41,2.7]]);
+  terr(x=>CY(-7.8)+far(x),-7.8,['#86705e','#7f6a58','#88725c'],'rgba(84,62,52,0.35)',8);
+  haze(-3,-13,0.34,0.2);
+  terr(x=>CY(-10.6)+near(x),-10.6,['#77704c','#6f6946','#7b744e'],'rgba(62,54,38,0.4)',6);
+  {// shore cornfields: yellow-green fields with row stripes, blocks drawn wrapped so the seam sits inside a field
+    const CF=['#9a9454','#8e8a4c','#a29a58','#878650','#a69a5c','#7c7a4a'],y0=CY(-12.4),y1=CY(-13.9);const xa=R(80);let x=xa;
+    while(x<xa+HW){const w=R(20,90),c=CF[Math.floor(R(CF.length))],xs=x,top=y0+R(-4,5);
+      wrapX(()=>{hx.fillStyle=c;hx.fillRect(xs,top,w+0.5,y1-top);hx.fillStyle='rgba(60,60,26,0.14)';for(let yy=top+2;yy<y1;yy+=3)hx.fillRect(xs,yy,w+0.5,1);
+        hx.fillStyle='rgba(58,60,36,0.5)';hx.fillRect(xs,top-1,2,y1-top+1);});x+=w;}
+    for(let i=0;i<260;i++){const tx=R(HW),ty=y0+R(-6,4),tr=R(2,4.5);wrapX(()=>{hx.fillStyle='rgba(62,66,40,0.7)';hx.beginPath();hx.ellipse(tx,ty,tr,tr*1.4,0,0,7);hx.fill();});}
+    hx.fillStyle='rgba(56,52,30,0.55)';hx.fillRect(0,y1-3,HW,3);} // reed line at the water
+  haze(-11,-13.9,0.22,0.32);
+  {const g=hx.createLinearGradient(0,CY(-13.9),0,HH);g.addColorStop(0,'rgba(99,62,50,0.4)');g.addColorStop(1,SHORE);hx.fillStyle=g;hx.fillRect(0,CY(-13.9),HW,HH-CY(-13.9));}
+  const htex=tex(hc);htex.wrapS=T.RepeatWrapping;
+  const horizon=new T.Mesh(new T.CylinderGeometry(HR,HR,HHT,64,1,true),new T.MeshBasicMaterial({map:htex,side:T.BackSide,fog:false,transparent:true,depthWrite:false,toneMapped:false}));
+  horizon.position.y=HB+HHT/2;horizon.renderOrder=-2;horizon.name='horizon';group.add(horizon); // first of the transparent pass, depth-tested so all world objects stay in front
+
+  // canoes: ~10, each gliding back and forth along the canal beside one chinampa column
+  const cols={};plots.forEach(([x,z,L])=>{const k=x+(z<0?'s':'n'),c=cols[k]||(cols[k]={x,z0:1e9,z1:-1e9});c.z0=Math.min(c.z0,z-L/2);c.z1=Math.max(c.z1,z+L/2);});
+  const lanes=Object.values(cols).map(c=>{const cx=c.x+(PW+PG)/2,lim=Math.sqrt(Math.max(0,83*83-cx*cx));return {x:cx,z0:Math.max(c.z0,-lim)+1,z1:Math.min(c.z1,lim)-1};}).filter(l=>l.z1-l.z0>8);
+  const hull=new T.BoxGeometry(0.42,0.16,2.1,1,1,4),hp=hull.attributes.position;
+  for(let k=0;k<hp.count;k++){const t=Math.abs(hp.getZ(k))/1.05;hp.setX(k,hp.getX(k)*(1-0.85*t*t));if(hp.getY(k)>0)hp.setY(k,hp.getY(k)+0.06*t*t);}
+  const rower=new T.CylinderGeometry(0.07,0.11,0.5,5,1).translate(0,0.33,0.45),head=new T.ConeGeometry(0.16,0.12,6).translate(0,0.64,0.45),pole=new T.CylinderGeometry(0.02,0.02,2.2,3,1).rotateX(0.5).translate(0.12,0.75,0.2);
+  const canoeGeo=merge([hull.toNonIndexed(),rower.toNonIndexed(),head.toNonIndexed(),pole.toNonIndexed()],[[0.2,0.11,0.06],[0.72,0.66,0.55],[0.55,0.45,0.25],[0.32,0.22,0.12]]);
+  const boats=[];for(let i=0;i<10&&lanes.length;i++){const l=lanes.splice(Math.floor(R(lanes.length)),1)[0];boats.push({x:l.x,z0:l.z0,len:l.z1-l.z0,v:R(0.6,1.0),p:R(1)});}
+  const canoes=inst(canoeGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:0.9}),boats.length,'canoes');
+  // birds: 8 small dark Vs circling over the lake; wings flap by scaling the V's height
+  const bg=new T.BufferGeometry();bg.setAttribute('position',new T.Float32BufferAttribute([-0.6,0.18,-0.08, 0,0,0.16, 0,0,-0.1, 0.6,0.18,-0.08, 0,0,-0.1, 0,0,0.16],3));
+  const flock=[];for(let i=0;i<8;i++)flock.push({cx:R(-8,8),cz:R(-8,8),r:R(30,50),a:R(6.28),w:(R()<0.5?-1:1)*R(3.5,5)/40,y:R(6.5,9.5),f:R(6.28),s:R(0.8,1.1)});
+  const birds=inst(bg,new T.MeshBasicMaterial({color:lin(0x241812).clone(),side:T.DoubleSide}),flock.length,'birds');
+  // smoke: 5 thin columns of soft puffs over the city (one Points, per-vertex alpha)
+  const NP=16,stacks=[];for(let i=0;i<5;i++){const s=spots[Math.floor(R(spots.length))];stacks.push([s[0],s[1]]);}
+  const sp=new Float32Array(stacks.length*NP*3),sc=new Float32Array(stacks.length*NP*4);
+  const sgeo=new T.BufferGeometry();sgeo.setAttribute('position',new T.BufferAttribute(sp,3));sgeo.setAttribute('color',new T.BufferAttribute(sc,4));
+  const smoke=new T.Points(sgeo,new T.PointsMaterial({size:4.2,map:tex(glowCanvas([[0,'rgba(255,255,255,.8)'],[0.6,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']])),transparent:true,depthWrite:false,vertexColors:true}));
+  smoke.frustumCulled=false;smoke.name='smoke';group.add(smoke);
+  for(let k=0;k<sc.length;k+=4){sc[k]=0.74;sc[k+1]=0.72;sc[k+2]=0.74;}
+  const animate=time=>{ // plain loops and the shared dummy: nothing allocated per frame
+    for(let i=0;i<boats.length;i++){const b=boats[i],s=((b.p+time*b.v/(2*b.len))%1)*2,f=s<1?s:2-s;put(canoes,i,b.x,YW+0.04,b.z0+f*b.len,1,1,1,s<1?0:Math.PI);}
+    canoes.instanceMatrix.needsUpdate=true;
+    for(let i=0;i<flock.length;i++){const b=flock[i],a=b.a+time*b.w,sg=Math.sign(b.w);dummy.position.set(b.cx+b.r*Math.cos(a),b.y+0.4*Math.sin(time*0.7+b.f),b.cz+b.r*Math.sin(a));
+      dummy.rotation.set(0,Math.atan2(-Math.sin(a)*sg,Math.cos(a)*sg),-0.25*sg);dummy.scale.set(b.s,b.s*(0.35+0.75*Math.sin(time*7+b.f)),b.s);dummy.updateMatrix();birds.setMatrixAt(i,dummy.matrix);}
+    birds.instanceMatrix.needsUpdate=true;
+    for(let i=0;i<stacks.length;i++)for(let j=0;j<NP;j++){const k=i*NP+j,t=(time/9+j/NP+i*0.37)%1,h=t*12;
+      sp[k*3]=stacks[i][0]+h*0.35+0.3*Math.sin(time*0.8+j);sp[k*3+1]=YG+1.2+h;sp[k*3+2]=stacks[i][1]+h*0.12;sc[k*4+3]=0.5*Math.min(1,t*5)*(1-t);}
+    sgeo.attributes.position.needsUpdate=sgeo.attributes.color.needsUpdate=true;};
+  animate(0);
+
   // no shadows; dim the (board-tuned, bright overhead) environment light on everything but the water so the world stays quieter than the board
   group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)o.material.envMapIntensity=0.35;}});
   [houses,small,chin,willows].forEach(m=>{if(m.instanceColor)m.instanceColor.needsUpdate=true;});
@@ -531,8 +611,8 @@ const WORLD=(()=>{
   group.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,n=o.isInstancedMesh?o.count:1;
     for(let i=0;i<n;i++){mw.copy(o.matrixWorld);if(o.isInstancedMesh){o.getMatrixAt(i,im);mw.multiply(im);}
       for(let k=0;k<p.count;k++){v.fromBufferAttribute(p,k).applyMatrix4(mw);radius=Math.max(radius,Math.hypot(v.x,v.z));}}});
-  return {group,temple,city,chinampas,water,radius,
-    update(dt,time){wn.offset.set(time*0.006,time*0.004);}};
+  return {group,temple,city,chinampas,water,horizon,canoes,birds,smoke,radius,
+    update(dt,time){wn.offset.set(time*0.006,time*0.004);animate(time);}};
 })();
 
 /* ---------- piece models ---------- */
