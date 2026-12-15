@@ -58,6 +58,13 @@ h2{font:900 clamp(28px,6vw,44px)/1.05 Cinzel,serif;margin:0 0 8px;color:#f3c868}
 [hidden]{display:none!important}
 .modes .m-on.yours{box-shadow:0 0 0 2px var(--gold),0 0 24px rgba(255,211,107,.45);animation:pulseOn 1.6s ease-in-out infinite}
 @keyframes pulseOn{50%{box-shadow:0 0 0 2px var(--gold),0 0 8px rgba(255,211,107,.15)}}
+#myGames{display:grid;gap:8px;margin:12px 0 4px}#myGames:empty{display:none}
+#myGames h3{margin:0;font:700 14px Cinzel,serif;letter-spacing:.08em;color:var(--gold)}
+.mg{display:flex;gap:6px}.mg .go{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:8px 12px;border-radius:12px}
+.mg .go b{font:700 15px/1.2 Cinzel,serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mg .go span{font-size:13px;opacity:.8}
+.mg .ic{width:44px;padding:0;border-radius:12px;font-size:17px}
+.mg.cur .go{border-color:var(--gold);background:rgba(60,40,18,.9)}
+.mg.yours .go{box-shadow:0 0 0 2px var(--gold),0 0 18px rgba(255,211,107,.4)}.mg.yours .go span{opacity:1;color:var(--gold)}
 #onCode{font:700 13px Cinzel,serif;letter-spacing:.12em;color:var(--gold);text-align:center;margin:4px 0 0}
 .modes .m-on{grid-column:1/-1;border-color:var(--gold);background:linear-gradient(90deg,rgba(28,115,83,.35),rgba(24,16,11,.85) 40%,rgba(24,16,11,.85) 60%,rgba(158,17,26,.35))}
 .modes .m-az{border-color:rgba(52,199,149,.6)}.modes .m-sp{border-color:rgba(224,72,60,.6)}
@@ -143,6 +150,7 @@ label.chk input{width:20px;height:20px;accent-color:#e8b64e}
   <div class="card">
     <h2>Turn-by-turn game</h2>
     <p class="sub">Your game is saved online. Make your move whenever you have time and close the app — your opponent moves when they have time, on their own phone.</p>
+    <div id="myGames"></div>
     <p class="rules" id="onStatus" aria-live="polite"></p>
     <p id="onCode"></p>
     <div class="modes"><button id="bOnCont" class="m-on" hidden><b>Continue the game</b><span>Pick up where you left off</span></button>
@@ -1122,7 +1130,46 @@ async function fetchGame(code){
   const {data,error}=await sb.from('azc_games').select('code,state,n,turn,over,seat0,seat1').eq('code',code).maybeSingle();
   if(error)throw error;return data;
 }
-function onRow(row){const d=rowToDoc(row);if(!d||d.code!==NET.code)return;NET.doc=d;renderOnl();if(NET.on)netReceive(d);}
+/* ---------- my games: every game this phone plays in, so one phone can run several at once (one per son, say) ---------- */
+const MY={rows:{}};
+function myLoad(){let a=[];try{a=JSON.parse(localStorage.getItem('azc-games')||'[]');}catch(e){}if(!Array.isArray(a))a=[];
+  a=a.filter(g=>g&&CODE_RE.test(g.code));
+  // games joined before this list existed are still remembered by their side key
+  for(let i=0;i<localStorage.length;i++){const m=(localStorage.key(i)||'').match(/^azc-side-([A-Z2-9]{6})$/);if(m&&!a.some(g=>g.code===m[1]))a.push({code:m[1],name:'',at:0});}
+  return a;}
+function mySave(a){try{localStorage.setItem('azc-games',JSON.stringify(a));}catch(e){}}
+const sideFor=c=>+(localStorage.getItem('azc-side-'+c)??-1);
+const myList=()=>myLoad().filter(g=>!g.hid&&sideFor(g.code)>=0).sort((x,y)=>(y.at||0)-(x.at||0));
+function myRemember(code,name){const a=myLoad();let g=a.find(x=>x.code===code);if(!g){g={code,name:'',at:0};a.push(g);}
+  g.hid=false;g.at=Date.now();if(name)g.name=name.slice(0,30);mySave(a);}
+function myStatus(code){const r=MY.rows[code],side=sideFor(code);if(!r||!validSt(r.state))return {t:'…',yours:false};
+  if(r.over||r.state.over)return {t:'Finished',yours:false};
+  if(!(r.seat0&&r.seat1))return {t:'Waiting for them to join',yours:false};
+  return r.state.t===side?{t:'⚔ Your move!',yours:true}:{t:'Their move',yours:false};}
+async function myRefresh(){const codes=myList().map(g=>g.code);if(!codes.length)return;const sb=sbc();if(!sb)return;
+  try{const {data,error}=await sb.from('azc_games').select('code,state,n,turn,over,seat0,seat1').in('code',codes);if(error)throw error;
+    (data||[]).forEach(r=>{MY.rows[r.code]=r;});renderOnl();}catch(e){}}
+function renderMy(){const box=$('#myGames');const list=myList();box.textContent='';
+  if(!list.length)return;
+  const h=document.createElement('h3');h.textContent=list.length>1?'My games':'My game';box.appendChild(h);
+  list.forEach(g=>{const st=myStatus(g.code),row=document.createElement('div');row.className='mg'+(g.code===NET.code?' cur':'')+(st.yours?' yours':'');
+    const go=document.createElement('button');go.className='go';const b=document.createElement('b'),sp=document.createElement('span');
+    b.textContent=(g.name||'Game '+g.code)+' · '+NAMES[sideFor(g.code)];sp.textContent=st.t;go.append(b,sp);
+    go.addEventListener('click',()=>mySwitch(g.code));
+    const ed=document.createElement('button');ed.className='ic';ed.textContent='✎';ed.title=ed.ariaLabel='Name this game';
+    ed.addEventListener('click',()=>{const n=prompt('Who is this game with?',g.name||'');if(n!==null){const a=myLoad(),x=a.find(y=>y.code===g.code);if(x){x.name=n.trim().slice(0,30);mySave(a);}renderOnl();}});
+    const rm=document.createElement('button');rm.className='ic';rm.textContent='✕';rm.title=rm.ariaLabel='Remove from my list';
+    rm.addEventListener('click',()=>{if(!confirm('Remove “'+(g.name||'Game '+g.code)+'” from this list? The game itself stays saved, and its link still opens it.'))return;
+      const a=myLoad(),x=a.find(y=>y.code===g.code);if(x){x.hid=true;mySave(a);}renderOnl();});
+    row.append(go,ed,rm);box.appendChild(row);});}
+async function mySwitch(code){
+  if(code===NET.code&&NET.doc){netContinue();return;}
+  netLeave();history.replaceState(null,'',location.pathname+location.search+'#g='+code);localStorage.setItem('azc-code',code);
+  await netOpen();if(NET.code===code&&NET.doc&&!NET.doc.over)netContinue();}
+setInterval(()=>{if(!document.hidden)myRefresh();},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)myRefresh();});
+
+function onRow(row){if(row&&row.code&&MY.rows[row.code])MY.rows[row.code]=row;const d=rowToDoc(row);if(!d||d.code!==NET.code)return;NET.doc=d;renderOnl();if(NET.on)netReceive(d);}
 function subscribe(code){
   const sb=sbc();if(!sb)return;
   if(NET.chan){sb.removeChannel(NET.chan);NET.chan=null;}
@@ -1171,17 +1218,22 @@ async function netOpen(){
     NET.side=+side;
     const row=await fetchGame(code);
     if(!row){NET.err='That game wasn’t found. Check the link, or start a new game.';localStorage.removeItem('azc-code');NET.code=null;NET.doc=null;}
-    else{NET.doc=rowToDoc(row);setCode(code);subscribe(code);}
+    else{NET.doc=rowToDoc(row);MY.rows[code]=row;setCode(code);subscribe(code);if(NET.side>=0)myRemember(code);}
   }catch(e){NET.err=/no such game/.test(e.message||'')?'That game wasn’t found. Check the link, or start a new game.':'Can’t reach the game server. Check your internet connection and try again.';}
   NET.loading=false;renderOnl();
   if(NET.code&&NET.side>=0)pushSubscribe(NET.code,true);
+  myRefresh();
 }
 function renderOnl(){
   const d=NET.doc,mine=NET.side,sp=$('#bOnline span'),st=$('#onStatus'),cont=$('#bOnCont'),lab=$('#onNewLab'),inv=$('#bInvite'),codeEl=$('#onCode');
   let menu='Make your move, close the game, and come back when it’s your turn';
   if(d&&mine>=0&&!d.over)menu=d.t===mine?'⚔ It’s your move!':'Game in progress — waiting for your opponent';
-  sp.textContent=menu;$('#bOnline').classList.toggle('yours',!!(d&&mine>=0&&!d.over&&d.t===mine));
-  inv.hidden=!d||mine<0;
+  const yours=myList().filter(g=>myStatus(g.code).yours);
+  if(yours.length>1)menu=`⚔ It’s your move in ${yours.length} games!`;
+  else if(yours.length===1&&!(d&&mine>=0&&!d.over&&d.t===mine)){const g=yours[0];menu='⚔ It’s your move in '+(g.name?'your game with '+g.name:'game '+g.code)+'!';}
+  sp.textContent=menu;$('#bOnline').classList.toggle('yours',!!(d&&mine>=0&&!d.over&&d.t===mine)||yours.length>0);
+  renderMy();
+  inv.hidden=!d||mine<0;{const g=d&&myLoad().find(x=>x.code===d.code);inv.querySelector('b').textContent=g&&g.name?'Invite '+g.name:'Invite your opponent';}
   const nb=$('#bNotify');nb.hidden=!d||mine<0||d.over||pushOn(d.code)||(typeof Notification!=='undefined'&&Notification.permission==='denied');codeEl.textContent=d?'Game code '+d.code:'';
   if(NET.loading){st.textContent='Loading your game…';cont.hidden=true;return;}
   if(NET.err){st.textContent=NET.err;cont.hidden=true;lab.textContent='Start a new game';return;}
@@ -1205,12 +1257,14 @@ function netContinue(){if(NET.doc)netEnter(NET.doc,NET.side);}
 async function netStart(side){
   const old=NET.doc;if(old&&!old.over&&old.n>0&&NET.side>=0&&!confirm('Start a new game? You’ll get a new link, and this game stays where it is.'))return;
   const sb=sbc();if(!sb){toast('No internet connection',true);return;}
+  const who=prompt('Who will you play? Type their name so you can tell your games apart (or leave it blank).','');
   const b=initBoard();
   const st={gid:rid(),n:0,b:Array.from(b),pb:null,pq:0,t:0,q:0,l:null,m:null,f:$('#optForce').checked,over:false};
   $('#onStatus').textContent='Creating your game…';
   const {data:code,error}=await sb.rpc('azc_create',{p_side:side,p_token:token(),p_state:st});
   if(error||!code){$('#onStatus').textContent='Couldn’t create the game. Check your internet and try again.';return;}
-  localStorage.setItem('azc-side-'+code,String(side));NET.side=side;setCode(code);subscribe(code);
+  localStorage.setItem('azc-side-'+code,String(side));NET.side=side;setCode(code);subscribe(code);myRemember(code,who&&who.trim());
+  MY.rows[code]={code,state:st,n:0,turn:0,over:false,seat0:side===0,seat1:side===1};
   const d={...st,seats:[side===0,side===1],code};NET.doc=d;renderOnl();netEnter(d,side,true);
   pushSubscribe(code,true);
   setTimeout(invite,2200);
@@ -1333,6 +1387,7 @@ $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#
 document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>netStart(+b.dataset.side)));
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
+myRefresh();
 {const v=document.createElement('p');v.className='ver';v.textContent='Version 8';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
