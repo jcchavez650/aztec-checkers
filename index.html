@@ -677,6 +677,7 @@ const root=new T.Group();scene.add(root);
 const fx=new T.Group();scene.add(fx);
 let meshes=new Array(64).fill(null);
 const G={b:initBoard(),turn:0,mode:null,lvl:1,forced:true,flipEach:false,moves:[],sel:null,busy:false,over:false,hist:[],quiet:0,last:null,id:0,trophy:[0,0]};
+if(/[?&]test\b/.test(location.search))window.__azc={G,syncAll,scene,camera,renderer,get cam(){return cam},get WORLD(){try{return WORLD}catch(e){return undefined}}};
 const sqPos=i=>new T.Vector3((i&7)-3.5,0,(i>>3)-3.5);
 function trophyPos(cap,i){const sx=cap===0?1:-1,j=Math.floor(i/3),h=i%3;return new T.Vector3(sx*5.55,h*0.172,cap===0?3.2-j*1.05:-3.2+j*1.05);}
 

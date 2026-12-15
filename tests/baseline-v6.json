@@ -1,0 +1,12 @@
+{
+  "1280x800": {
+    "calls": 151,
+    "triangles": 239738,
+    "boardLuma": 139.7
+  },
+  "412x860": {
+    "calls": 141,
+    "triangles": 237218,
+    "boardLuma": 131.66
+  }
+}
