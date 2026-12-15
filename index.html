@@ -845,7 +845,7 @@ const root=new T.Group();scene.add(root);
 const fx=new T.Group();scene.add(fx);
 let meshes=new Array(64).fill(null);
 const G={b:initBoard(),turn:0,mode:null,lvl:1,forced:true,flipEach:false,moves:[],sel:null,busy:false,over:false,hist:[],quiet:0,last:null,id:0,trophy:[0,0]};
-if(/[?&]test\b/.test(location.search))window.__azc={G,syncAll,scene,camera,renderer,get cam(){return cam},get WORLD(){try{return WORLD}catch(e){return undefined}}};
+if(/[?&]test\b/.test(location.search))window.__azc={G,syncAll,scene,camera,renderer,get cam(){return cam},get WORLD(){try{return WORLD}catch(e){return undefined}},get perf(){return perf},get bokeh(){return bokeh},get HQ(){return HQ},setHQ(on){HQ=!!on&&POST_OK;perf.done=true;applyQuality();return HQ;}};
 const sqPos=i=>new T.Vector3((i&7)-3.5,0,(i>>3)-3.5);
 function trophyPos(cap,i){const sx=cap===0?1:-1,j=Math.floor(i/3),h=i%3;return new T.Vector3(sx*5.55,h*0.172,cap===0?3.2-j*1.05:-3.2+j*1.05);}
 
@@ -1270,7 +1270,7 @@ $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#
 document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>netStart(+b.dataset.side)));
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
-{const v=document.createElement('p');v.className='ver';v.textContent='Version 6';($('#menu .card')||$('#menu')).appendChild(v);}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 7';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});

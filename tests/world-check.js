@@ -163,6 +163,31 @@ checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
   console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, max |dL| ${res.diff.toFixed(2)} (p95 ${res.p95.toFixed(2)})`);
   if(!(res.diff<12))throw new Error('seam luminance step '+res.diff.toFixed(2));
 }});
+checks.push({name:'version 7',fn:async page=>{
+  const t=await page.evaluate(()=>{const e=document.querySelector('.ver');return e&&e.textContent;});
+  if(t!=='Version 7')throw new Error('.ver text is '+JSON.stringify(t));
+}});
+// Depth of field (desktop only, high graphics forced): the bokeh pass renders with background=null; the world must
+// not glare or vanish. City region = clip x 5%..40%, y 12%..40% at th=0 ph=1.0 dist=30 (city blocks, chinampas and lake
+// in the upper left, above the temple platform; chosen from a screenshot). Mean luminance with bokeh on must be within 25% of off.
+checks.push({name:'dof keeps world',fn:async(page,ctx)=>{
+  if(ctx.viewport.width<800){console.log('  skipped on phone (depth of field is disabled there)');return;}
+  const z=await page.evaluate(()=>{const a=window.__azc;return a.setHQ(true)&&!!a.bokeh;});
+  if(!z)throw new Error('high graphics / bokeh unavailable');
+  const w=ctx.viewport.width,h=ctx.viewport.height;
+  const clip={x:Math.round(w*0.05),y:Math.round(h*0.12),width:Math.round(w*0.35),height:Math.round(h*0.28)};
+  const luma=async()=>{await page.waitForTimeout(500);const png=PNG.sync.read(await page.screenshot({clip}));let s=0;const n=png.width*png.height;
+    for(let i=0;i<n;i++){const o=i*4;s+=0.2126*png.data[o]+0.7152*png.data[o+1]+0.0722*png.data[o+2];}return s/n;};
+  let on,off;
+  try{
+    await ctx.setView(page,{th:0,ph:1.0,dist:30});
+    await page.evaluate(()=>{window.__azc.bokeh.enabled=true;});on=await luma();
+    await page.evaluate(()=>{window.__azc.bokeh.enabled=false;});off=await luma();
+  }finally{await page.evaluate(()=>{window.__azc.bokeh.enabled=true;});}
+  console.log(`  city clip luma bokeh on ${on.toFixed(2)} vs off ${off.toFixed(2)} (${((on/off-1)*100).toFixed(1)}%)`);
+  if(!(off>5))throw new Error('city clip is black with bokeh off: '+off);
+  if(Math.abs(on/off-1)>0.25)throw new Error(`bokeh luma ${on.toFixed(2)} vs ${off.toFixed(2)}`);
+}});
 // --- later tasks append checks above this line ---
 
 function serve(){
