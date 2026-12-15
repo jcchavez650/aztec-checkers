@@ -1,5 +1,5 @@
 // Aztec Checkers service worker: the app works offline (except online games)
-const VERSION='azc-v2';
+const VERSION='azc-v3';
 const SHELL=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','img/battle.jpg','img/capitan.jpg','img/eagle.jpg','img/soldier.jpg','img/tlatoani.jpg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
