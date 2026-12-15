@@ -177,6 +177,7 @@ label.chk input{width:20px;height:20px;accent-color:#e8b64e}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/BokehPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 (()=>{
 const $=s=>document.querySelector(s);
@@ -485,7 +486,21 @@ function makeHelm(){
   for(let i=0;i<14;i++){const a=i/14*Math.PI*2;const r=new T.Mesh(new T.SphereGeometry(0.014,10,8),M.brass);r.position.set(Math.cos(a)*0.2,0.085,Math.sin(a)*0.25);g.add(r);}
   for(let i=0;i<3;i++){const f=new T.Mesh(featherGeo,M.plume);f.position.set(0,0.26,-0.16);f.scale.set(1.2,0.9,1.2);f.rotation.set(-0.5+i*0.06,0,(i-1)*0.4);g.add(f);}
   return g;}
-function makeCrown(side){const c=new T.Group();c.add(makeDisc(side));const hg=side?makeHelm():makeHeaddress();hg.position.y=0.168;hg.scale.setScalar(1.2);c.add(hg);return c;}
+/* Eagle Warrior figure on crowned Aztec pieces (feathered headdress until the model has loaded, or if it fails) */
+let EAGLE=null;const AZ_CROWNS=[];
+function eagleFig(){const f=EAGLE.clone(true);return f;}
+function setAzFig(c){if(!EAGLE||c.userData.eagle)return;if(c.userData.fig)c.remove(c.userData.fig);const f=eagleFig();c.add(f);c.userData.fig=f;c.userData.eagle=true;}
+if(T.GLTFLoader)new T.GLTFLoader().load('models/eagle.glb',gl=>{
+  const m=gl.scene;m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.side=T.FrontSide;o.material.envMapIntensity=1.2;}}});
+  const box=new T.Box3().setFromObject(m),sz=box.getSize(new T.Vector3()),ctr=box.getCenter(new T.Vector3());
+  const sc=0.85/sz.y;m.scale.setScalar(sc);m.position.set(-ctr.x*sc,-box.min.y*sc+0.168,-ctr.z*sc);
+  EAGLE=new T.Group();EAGLE.add(m);
+  for(let i=AZ_CROWNS.length-1;i>=0;i--){const c=AZ_CROWNS[i];if(!c.parent){AZ_CROWNS.splice(i,1);continue;}setAzFig(c);}
+},undefined,e=>console.warn('Eagle Warrior model not loaded',e));
+function makeCrown(side){const c=new T.Group();c.add(makeDisc(side));
+  if(!side&&EAGLE){setAzFig(c);return c;}
+  const hg=side?makeHelm():makeHeaddress();hg.position.y=0.168;hg.scale.setScalar(1.2);c.add(hg);
+  if(!side){c.userData.fig=hg;AZ_CROWNS.push(c);}return c;}
 function makePiece(side,king){
   const g=new T.Group();g.add(makeDisc(side));
   const halo=new T.Mesh(haloGeo,new T.MeshBasicMaterial({color:HALO[side],transparent:true,opacity:0.6,blending:T.AdditiveBlending,depthWrite:false}));halo.visible=false;g.add(halo);
@@ -1086,7 +1101,7 @@ $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#
 document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>netStart(+b.dataset.side)));
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
-{const v=document.createElement('p');v.className='ver';v.textContent='Version 5';($('#menu .card')||$('#menu')).appendChild(v);}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 6';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});
