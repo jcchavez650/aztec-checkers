@@ -457,14 +457,20 @@ const WORLD=(()=>{
   const tierTop=new T.MeshStandardMaterial({map:ld('flagstone.jpg'),color:lin(0xf2e2c8).clone(),roughness:0.95});
   const TH=(Y0-YP)/4,TIERS=[[8.4,6.2,9.3,7.1],[11.7,9.5,12.6,10.4],[15.4,13.2,16.3,14.1],[19.1,16.9,20.0,17.8]]; // [topX,topZ,botX,botZ]
   const temple=new T.Group();temple.name='temple';group.add(temple);
+  const tierBuf={side:{p:[],n:[],u:[]},top:{p:[],n:[],u:[]}};
   TIERS.forEach(([tx,tz,bx,bz],i)=>{
     const g=new T.BoxGeometry(1,1,1),p=g.attributes.position;
     for(let k=0;k<p.count;k++){const top=p.getY(k)>0;p.setX(k,Math.sign(p.getX(k))*(top?tx:bx));p.setZ(k,Math.sign(p.getZ(k))*(top?tz:bz));p.setY(k,top?Y0-i*TH:Y0-(i+1)*TH);}
     g.computeVertexNormals();
     // side faces: u across, v bottom..top (band at the top); top face: plain plaster part of the texture, tiled
     const uv=g.attributes.uv;for(let k=0;k<uv.count;k++){const f=k>>2;if(f===2||f===3)uv.setXY(k,uv.getX(k)*2*tx/5,uv.getY(k)*2*tz/5);else uv.setXY(k,uv.getX(k)*(f<2?(tz+bz):(tx+bx))/8,uv.getY(k));}
-    const m=new T.Mesh(g,[plaster,plaster,tierTop,tierTop,plaster,plaster]);m.name='tier'+i;temple.add(m);
+    // collect faces: sides go to one merged mesh, tops/bottoms to another (2 draw calls for the whole temple)
+    const ix=g.index.array;for(let t=0;t<ix.length;t++){const k=ix[t],f=k>>2,dst=(f===2||f===3)?tierBuf.top:tierBuf.side;
+      dst.p.push(p.getX(k),p.getY(k),p.getZ(k));dst.n.push(g.attributes.normal.getX(k),g.attributes.normal.getY(k),g.attributes.normal.getZ(k));dst.u.push(uv.getX(k),uv.getY(k));}
   });
+  [['side',plaster,'tiers'],['top',tierTop,'tierTops']].forEach(([k,mat,name])=>{const b=tierBuf[k],g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.u,2));
+    const m=new T.Mesh(g,mat);m.name=name;temple.add(m);});
   // stairs on the two player edges (+z and -z), from the summit ledge (z 6.2) down to the plaza
   const N=30,S0=6.2,S1=21.0,rise=(Y0-YP)/N,run=(S1-S0)/N,SW=6;
   const stepMat=new T.MeshStandardMaterial({map:ld('flagstone.jpg',3,0.4),color:lin(0xf0dcc0).clone(),roughness:0.95});
@@ -612,7 +618,7 @@ const WORLD=(()=>{
   animate(0);
 
   // no shadows; dim the (board-tuned, bright overhead) environment light on everything but the water so the world stays quieter than the board
-  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)[].concat(o.material).forEach(m=>m.envMapIntensity=0.6);}});
+  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)o.material.envMapIntensity=0.6;}});
   [houses,small,chin,willows].forEach(m=>{if(m.instanceColor)m.instanceColor.needsUpdate=true;});
   // furthest horizontal reach of any vertex of any world mesh (instances included)
   let radius=0;const v=new T.Vector3(),mw=new T.Matrix4(),im=new T.Matrix4();group.updateMatrixWorld(true);
