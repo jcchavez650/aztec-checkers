@@ -348,7 +348,7 @@ function featherCanvas(cols){
   x.fillStyle=rg;x.fillRect(W/2-1.6,0,3.2,H);return c;}
 function glowCanvas(stops){const [c,x]=cv(64);const g=x.createRadialGradient(32,32,0,32,32,32);stops.forEach(s=>g.addColorStop(s[0],s[1]));x.fillStyle=g;x.fillRect(0,0,64,64);return c;}
 function skyCanvas(){const [c,x]=cv(512,1024);const g=x.createLinearGradient(0,0,0,1024);
-  g.addColorStop(0,'#2a1a3d');g.addColorStop(0.4,'#7a3b4a');g.addColorStop(0.7,'#e0773a');g.addColorStop(0.82,'#f3b05a');g.addColorStop(1,'#e0773a');
+  g.addColorStop(0,'#1c1250');g.addColorStop(0.4,'#9a1f5c');g.addColorStop(0.7,'#f2602a');g.addColorStop(0.82,'#ffb02e');g.addColorStop(1,'#f2602a');
   x.fillStyle=g;x.fillRect(0,0,512,1024);
   for(let i=0;i<60;i++){x.fillStyle=`rgba(255,240,220,${rnd(0.1,0.5)})`;const s=rnd(0.4,1.2);x.fillRect(rnd(512),rnd(220),s,s);}return c;}
 function noiseTex(scale,lo,hi,rep){const S=256;return tex(putRGB(S,S,d=>{for(let i=0;i<S*S;i++){const v=(lo+(hi-lo)*n2((i%S)*scale,(i/S|0)*scale))*255;d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255;}}),false,rep);}
@@ -356,7 +356,7 @@ function noiseTex(scale,lo,hi,rep){const S=256;return tex(putRGB(S,S,d=>{for(let
 /* ---------- environment & lights ---------- */
 const SUN=new T.Vector3(-0.97,0.139,-0.2).normalize(); // toward the low western sun (elevation ~8 deg)
 scene.background=tex(skyCanvas());
-scene.fog=new T.Fog(new T.Color(0x9a5c48).convertSRGBToLinear(),40,140); // warm dusk haze; starts beyond the board even on phones
+scene.fog=new T.Fog(new T.Color(0xe0884e).convertSRGBToLinear(),60,190); // warm dusk haze; starts beyond the board even on phones
 {
   const pm=new T.PMREMGenerator(renderer);const es=new T.Scene();
   es.add(new T.Mesh(new T.BoxGeometry(30,16,30),new T.MeshBasicMaterial({color:new T.Color(0.07,0.045,0.04),side:T.BackSide})));
@@ -443,7 +443,7 @@ const WORLD=(()=>{
 
   // painted plaster: light ochre with a red band and a dark line at the top of each tier (v runs bottom to top)
   const plasterTex=tex(putRGB(64,256,d=>{for(let y=0;y<256;y++){const v=1-y/256;for(let x=0;x<64;x++){const k=(y*64+x)*4,nz=0.9+0.2*n2(x*3,y*2);
-    let c=[118,94,66];if(v>0.95)c=[44,30,24];else if(v>0.8)c=[100,42,30];else if(v<0.05)c=[100,42,30];
+    let c=[206,158,92];if(v>0.95)c=[24,150,150];else if(v>0.8)c=[196,30,30];else if(v<0.05)c=[196,30,30];
     d[k]=c[0]*nz;d[k+1]=c[1]*nz;d[k+2]=c[2]*nz;d[k+3]=255;}}}),true,[1,1]);
   const plaster=M.stone.clone();plaster.color.set(0xffffff);plaster.map=plasterTex;
 
@@ -460,7 +460,7 @@ const WORLD=(()=>{
   });
   // stairs on the two player edges (+z and -z), from the summit ledge (z 6.2) down to the plaza
   const N=30,S0=6.2,S1=21.0,rise=(Y0-YP)/N,run=(S1-S0)/N,SW=6;
-  const stepMat=M.stone.clone();stepMat.color.copy(lin(0x5e5044));
+  const stepMat=M.stone.clone();stepMat.color.copy(lin(0xb07e44));
   const steps=inst(new T.BoxGeometry(1,1,1),stepMat,2*N,'steps');
   for(let s=0;s<2;s++){const sg=s?1:-1;for(let i=0;i<N;i++){const yt=Y0-i*rise,zc=sg*(S0+(i+0.5)*run);put(steps,s*N+i,0,yt-1.0,zc,SW,2.0,run);}}
   const len=Math.hypot(Y0-YP,S1-S0),ang=Math.atan2(Y0-YP,S1-S0);
@@ -470,12 +470,12 @@ const WORLD=(()=>{
   temple.add(steps,balu);
 
   // plaza: pale flagstones, a slab whose top is the plaza floor
-  const flag=putRGB(256,256,d=>{for(let y=0;y<256;y++)for(let x=0;x<256;x++){const k=(y*256+x)*4,j=(x%32<1||y%32<1)?0.72:0.92+0.12*n2(x,y);d[k]=112*j;d[k+1]=104*j;d[k+2]=90*j;d[k+3]=255;}});
+  const flag=putRGB(256,256,d=>{for(let y=0;y<256;y++)for(let x=0;x<256;x++){const k=(y*256+x)*4,j=(x%32<1||y%32<1)?0.72:0.92+0.12*n2(x,y);d[k]=188*j;d[k+1]=150*j;d[k+2]=104*j;d[k+3]=255;}});
   const plaza=new T.Mesh(new T.BoxGeometry(48,1,48),new T.MeshStandardMaterial({map:tex(flag,true,[6,6]),roughness:0.95}));plaza.position.y=YP-0.5;plaza.name='plaza';group.add(plaza);
 
   // city island and its four canals
-  const ground=new T.Mesh(new T.CylinderGeometry(40,40.6,1,40),new T.MeshStandardMaterial({color:lin(0x5a4c3e).clone(),roughness:1}));ground.position.y=YG-0.5;ground.name='ground';group.add(ground);
-  const canalMat=new T.MeshStandardMaterial({color:lin(0x2a3634).clone(),roughness:0.25,metalness:0.1,envMapIntensity:0.8});
+  const ground=new T.Mesh(new T.CylinderGeometry(40,40.6,1,40),new T.MeshStandardMaterial({color:lin(0x8a6238).clone(),roughness:1}));ground.position.y=YG-0.5;ground.name='ground';group.add(ground);
+  const canalMat=new T.MeshStandardMaterial({color:lin(0x087480).clone(),roughness:0.25,metalness:0.1,envMapIntensity:0.8});
   const canalGeo=new T.PlaneGeometry(1,1);canalGeo.rotateX(-Math.PI/2);
   const canals=inst(canalGeo,canalMat,4,'canals');const CW=2.4;
   for(let i=0;i<4;i++){const a=i*Math.PI/2,c=Math.cos(a),s=Math.sin(a),r=(24+39.7)/2;put(canals,i,c*r,YG+0.1,s*r,i%2?CW:39.7-24,1,i%2?39.7-24:CW);}
@@ -485,10 +485,10 @@ const WORLD=(()=>{
   const smallGeo=flat(new T.LatheGeometry(stp.map(p=>new T.Vector2(p[0],p[1])),4,Math.PI/4));
   const TEMPLES=[20,110,160,250,335].map(d=>{const a=d*Math.PI/180;return [Math.cos(a)*32,Math.sin(a)*32];});
   const small=inst(smallGeo,new T.MeshStandardMaterial({roughness:0.95}),TEMPLES.length,'smallTemples');
-  TEMPLES.forEach(([x,z],i)=>{put(small,i,x,YG,z,1,1,1,R(0.3)-0.15);small.setColorAt(i,lin(i%2?0x86705a:0x948872));});
+  TEMPLES.forEach(([x,z],i)=>{put(small,i,x,YG,z,1,1,1,R(0.3)-0.15);small.setColorAt(i,lin(i%2?0xb83a22:0xd8a858));});
 
   // flat-roofed houses on a jittered grid between the plaza and the shore (3 sizes, plaster colours)
-  const SIZES=[[2.0,1.0,2.0],[2.3,1.4,1.7],[1.6,0.8,1.6]],HCOL=[0x8a8070,0x7e7262,0x948a78,0x7e6650,0x725a48];
+  const SIZES=[[2.0,1.0,2.0],[2.3,1.4,1.7],[1.6,0.8,1.6]],HCOL=[0xe8d2a6,0xdca860,0xd07e40,0xb8442a,0xeadcc0,0x1a8c90];
   const spots=[];
   for(let x=-38.4;x<=38.5;x+=2.4)for(let z=-38.4;z<=38.5;z+=2.4){const px=x+R(-0.4,0.4),pz=z+R(-0.4,0.4),r=Math.hypot(px,pz);
     if(r>38.3||Math.max(Math.abs(px),Math.abs(pz))<25.8||Math.min(Math.abs(px),Math.abs(pz))<CW/2+1.4)continue;
@@ -500,7 +500,7 @@ const WORLD=(()=>{
   // chinampas: long thin raised plots in a grid on the lake, with 1-unit canals and wide lanes on the city canal lines
   const crop=putRGB(64,256,d=>{for(let y=0;y<256;y++)for(let x=0;x<64;x++){const k=(y*64+x)*4,row=0.5+0.5*Math.cos(x/64*Math.PI*2*5),edge=(x<3||x>60||y<4||y>251)?0.62:1;
     const j=edge*(0.7+0.3*row)*(0.88+0.24*n2(x*4,y*2));d[k]=255*j;d[k+1]=255*j;d[k+2]=255*j;d[k+3]=255;}});
-  const PCOL=[[0x5a6c32,0.36],[0x3e5129,0.26],[0x74743a,0.23],[0x924834,0.08],[0xa88434,0.07]];
+  const PCOL=[[0x2e9e3c,0.30],[0x4cba44,0.22],[0x9cc83a,0.18],[0xf28c1e,0.14],[0xd8242a,0.09],[0xf6c42e,0.07]];
   const pickCol=()=>{let v=R();for(const [c,p] of PCOL){if((v-=p)<0)return c;}return PCOL[0][0];};
   const PW=2.5,PG=1,PL=12,ZG=1,plots=[],ends=[];
   for(let x=-84;x<=84;x+=PW+PG)for(let z=-84;z<=84;z+=PL+ZG){const L=PL-R(0,2),r0=Math.hypot(x,z),far=Math.hypot(Math.abs(x)+PW/2,Math.abs(z)+L/2);
@@ -515,12 +515,12 @@ const WORLD=(()=>{
   const willowGeo=merge([cone,trunk],[[1,1,1],[0.5,0.36,0.25]]);
   while(ends.length>300)ends.splice(Math.floor(R(ends.length)),1);
   const willows=inst(willowGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:1}),ends.length,'willows');
-  ends.forEach(([x,z],i)=>{const s=R(0.8,1.25);put(willows,i,x,YW+0.15,z,s,s*R(0.9,1.2),s,R(6));willows.setColorAt(i,lin(0x4a5e34).multiplyScalar(R(0.8,1.15)));});
+  ends.forEach(([x,z],i)=>{const s=R(0.8,1.25);put(willows,i,x,YW+0.15,z,s,s*R(0.9,1.2),s,R(6));willows.setColorAt(i,lin(0x2c8c3c).multiplyScalar(R(0.8,1.15)));});
   const chinampas=new T.Group();chinampas.name='chinampas';chinampas.add(chin,willows);group.add(chinampas);
 
   // lake: one disc, low roughness, drifting ripple normals
   const wn=tex(normalFromH(F2,512,512,1.2),false,[36,36]);
-  const water=new T.Mesh(new T.CircleGeometry(87.5,96),new T.MeshStandardMaterial({color:lin(0x2e4440).clone(),roughness:0.18,metalness:0.2,normalMap:wn,normalScale:new T.Vector2(0.5,0.5),envMapIntensity:1.1}));
+  const water=new T.Mesh(new T.CircleGeometry(87.5,96),new T.MeshStandardMaterial({color:lin(0x066a76).clone(),roughness:0.18,metalness:0.2,normalMap:wn,normalScale:new T.Vector2(0.5,0.5),envMapIntensity:1.1}));
   water.rotation.x=-Math.PI/2;water.position.y=YW;water.name='water';group.add(water);
 
   // painted far shore: an open ring just inside the water's edge (so the ring hides the rim), bottom 0.3 under
@@ -534,7 +534,7 @@ const WORLD=(()=>{
   const SHORE='#633e32'; // fogged lake colour at the ring's foot (measured), so the shore line melts into the water
   {// sky haze: opaque behind the hills, fading to transparent at the top so the sunset sky shows above
     const g=hx.createLinearGradient(0,0,0,HH);g.addColorStop(0,'rgba(176,104,96,0)');g.addColorStop(CY(18)/HH,'rgba(176,104,96,0)');
-    g.addColorStop(CY(8)/HH,'rgba(196,116,92,0.85)');g.addColorStop(CY(2)/HH,'rgba(214,136,96,1)');g.addColorStop(1,'rgba(222,150,104,1)');
+    g.addColorStop(CY(8)/HH,'rgba(242,128,60,0.85)');g.addColorStop(CY(2)/HH,'rgba(250,150,70,1)');g.addColorStop(1,'rgba(250,160,80,1)');
     hx.fillStyle=g;hx.fillRect(0,0,HW,HH);
     wrapX(()=>{const r=hx.createRadialGradient(sunX,CY(9),0,sunX,CY(9),700);r.addColorStop(0,'rgba(255,214,150,0.95)');r.addColorStop(0.25,'rgba(250,180,110,0.55)');r.addColorStop(1,'rgba(240,150,100,0)');
       hx.save();hx.translate(sunX,CY(9));hx.scale(1,0.45);hx.translate(-sunX,-CY(9));hx.fillStyle=r;hx.fillRect(sunX-700,CY(9)-700,1400,1400);hx.restore();});}
@@ -543,12 +543,12 @@ const WORLD=(()=>{
     const prof=(list,x)=>list.reduce((m,[cx,top,w,p])=>{const d=Math.abs(x-cx)/w;if(d>=1)return m;const h=(CY(-13)-top)*Math.pow(1-d,1.5*p);return Math.min(m,CY(-13)-Math.min(h,(CY(-13)-top)*0.97));},CY(-13));
     [cone,ridge].forEach(list=>wrapX(()=>{const x0=list[0][0]-list[0][2],x1=list[list.length-1][0]+list[list.length-1][2];
       hx.beginPath();hx.moveTo(x0,CY(-13));for(let x=x0;x<=x1;x+=2)hx.lineTo(x,prof(list,x));hx.lineTo(x1,CY(-13));hx.closePath();
-      hx.fillStyle='#8c6874';hx.fill();hx.save();hx.clip();
+      hx.fillStyle='#8e2f5c';hx.fill();hx.save();hx.clip();
       const top=Math.min(...list.map(v=>v[1])),snow=top+(CY(-13)-top)*0.33;
       hx.beginPath();hx.moveTo(x0,0);for(let x=x0;x<=x1;x+=6)hx.lineTo(x,snow+14*Math.sin(x*0.31)+(Math.sin(x*0.077)>0.3?22:0)*Math.abs(Math.sin(x*0.9)));hx.lineTo(x1,0);hx.closePath();
-      hx.fillStyle='#f4d4c6';hx.fill();
+      hx.fillStyle='#fff0e2';hx.fill();
       const sh=hx.createLinearGradient(x0,0,x1,0);sh.addColorStop(0,'rgba(90,60,90,0)');sh.addColorStop(1,'rgba(90,60,90,0.28)');hx.fillStyle=sh;hx.fillRect(x0,0,x1-x0,HH);hx.restore();}));}
-  const haze=(y0,y1,a0,a1)=>{const g=hx.createLinearGradient(0,CY(y0),0,CY(y1));g.addColorStop(0,`rgba(214,140,104,${a0})`);g.addColorStop(1,`rgba(214,140,104,${a1})`);
+  const haze=(y0,y1,a0,a1)=>{const g=hx.createLinearGradient(0,CY(y0),0,CY(y1));g.addColorStop(0,`rgba(246,140,70,${a0*0.5})`);g.addColorStop(1,`rgba(246,140,70,${a1*0.5})`);
     hx.save();hx.globalCompositeOperation='source-atop';hx.fillStyle=g;hx.fillRect(0,CY(y0),HW,CY(y1)-CY(y0));hx.restore();};
   haze(8,-13,0.5,0.32);
   // terraced hills: two ranges of stacked bands that follow the ridge, with dark contour lines between terraces.
@@ -557,15 +557,15 @@ const WORLD=(()=>{
     for(let j=0;CY(base)+j*step<CY(-12.5);j++){hx.beginPath();hx.moveTo(-8,HH+8);for(let x=-8;x<=HW+8;x+=8)hx.lineTo(x,ridge(x)+j*step+(j?1.5*Math.sin(2*Math.PI*33*x/HW+j):0));hx.lineTo(HW+8,HH+8);hx.closePath();
       hx.fillStyle=cols[j%cols.length];hx.fill();if(j){hx.strokeStyle=line;hx.lineWidth=1.2;hx.stroke();}}};
   const far=wave([[22,3,0.4],[14,7,2.1],[8,13,4.0],[5,29,1.3]]),near=wave([[10,5,1.0],[8,11,3.3],[5,23,0.2],[3,41,2.7]]);
-  terr(x=>CY(-7.8)+far(x),-7.8,['#86705e','#7f6a58','#88725c'],'rgba(84,62,52,0.35)',8);
+  terr(x=>CY(-7.8)+far(x),-7.8,['#3f8a62','#378058','#4a966a'],'rgba(20,60,40,0.4)',8);
   haze(-3,-13,0.34,0.2);
-  terr(x=>CY(-10.6)+near(x),-10.6,['#77704c','#6f6946','#7b744e'],'rgba(62,54,38,0.4)',6);
+  terr(x=>CY(-10.6)+near(x),-10.6,['#3fa040','#34923a','#52ae46'],'rgba(20,70,24,0.45)',6);
   {// shore cornfields: yellow-green fields with row stripes, tiling exactly once round, drawn wrapped; the seam sits inside a field
-    const CF=['#9a9454','#8e8a4c','#a29a58','#878650','#a69a5c','#7c7a4a'],y0=CY(-12.4),y1=CY(-13.9);const xa=-R(10,18);let x=xa; // first field straddles u=0; last one is cut to meet it
+    const CF=['#e2b83a','#c9a22e','#9cc83a','#f0c94a','#7cb83a','#f28c1e'],y0=CY(-12.4),y1=CY(-13.9);const xa=-R(10,18);let x=xa; // first field straddles u=0; last one is cut to meet it
     while(x<xa+HW){const w=Math.min(R(20,90),xa+HW-x),c=CF[Math.floor(R(CF.length))],xs=x,top=y0+R(-4,5);
       wrapX(()=>{hx.fillStyle=c;hx.fillRect(xs,top,w+0.5,y1-top);hx.fillStyle='rgba(60,60,26,0.14)';for(let yy=top+2;yy<y1;yy+=3)hx.fillRect(xs,yy,w+0.5,1);
         hx.fillStyle='rgba(58,60,36,0.5)';hx.fillRect(xs,top-1,2,y1-top+1);});x+=w;}
-    for(let i=0;i<260;i++){const tx=R(HW),ty=y0+R(-6,4),tr=R(2,4.5);if(tx<16||tx>HW-16)continue;wrapX(()=>{hx.fillStyle='rgba(62,66,40,0.7)';hx.beginPath();hx.ellipse(tx,ty,tr,tr*1.4,0,0,7);hx.fill();});} // tree clumps; none on the wrap point itself
+    for(let i=0;i<260;i++){const tx=R(HW),ty=y0+R(-6,4),tr=R(2,4.5);if(tx<16||tx>HW-16)continue;wrapX(()=>{hx.fillStyle='rgba(30,110,50,0.85)';hx.beginPath();hx.ellipse(tx,ty,tr,tr*1.4,0,0,7);hx.fill();});} // tree clumps; none on the wrap point itself
     hx.fillStyle='rgba(56,52,30,0.55)';hx.fillRect(0,y1-3,HW,3);} // reed line at the water
   haze(-11,-13.9,0.22,0.32);
   {const g=hx.createLinearGradient(0,CY(-13.9),0,HH);g.addColorStop(0,'rgba(99,62,50,0.4)');g.addColorStop(1,SHORE);hx.fillStyle=g;hx.fillRect(0,CY(-13.9),HW,HH-CY(-13.9));}
@@ -605,7 +605,7 @@ const WORLD=(()=>{
   animate(0);
 
   // no shadows; dim the (board-tuned, bright overhead) environment light on everything but the water so the world stays quieter than the board
-  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)o.material.envMapIntensity=0.35;}});
+  group.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;if(o!==water&&o!==canals)o.material.envMapIntensity=0.6;}});
   [houses,small,chin,willows].forEach(m=>{if(m.instanceColor)m.instanceColor.needsUpdate=true;});
   // furthest horizontal reach of any vertex of any world mesh (instances included)
   let radius=0;const v=new T.Vector3(),mw=new T.Matrix4(),im=new T.Matrix4();group.updateMatrixWorld(true);
@@ -1270,7 +1270,7 @@ $('#bOnBack').addEventListener('click',()=>{$('#onl').classList.add('hide');$('#
 document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',()=>netStart(+b.dataset.side)));
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
-{const v=document.createElement('p');v.className='ver';v.textContent='Version 7';($('#menu .card')||$('#menu')).appendChild(v);}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 8';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});
