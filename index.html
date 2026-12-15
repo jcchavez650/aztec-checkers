@@ -256,22 +256,6 @@ function makeBoardTex(){
     rx.strokeStyle=`rgba(255,255,255,${rnd(0.1,0.35)})`;rx.lineWidth=rnd(0.5,1.2);rx.beginPath();rx.moveTo(x0,y0);rx.lineTo(x0+Math.cos(a)*l,y0+Math.sin(a)*l);rx.stroke();}
   return {map:tex(cMap),rough:tex(cR,false),normal:tex(normalFromH(h,S,S,6,false),false)};
 }
-/* ---------- floor: flagstones with wet patches ---------- */
-function makeFloorTex(){
-  const S=1024,q=256;const col=new Uint8ClampedArray(S*S*4),rg=new Uint8ClampedArray(S*S*4),h=new Float32Array(S*S);
-  const tint=[...Array(16)].map(()=>[rnd(0.75,1.15),rnd(-4,6)]);
-  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
-    const r=(y/q)|0,c=(x/q)|0,lx=x%q,ly=y%q,e=Math.min(lx,ly,q-1-lx,q-1-ly),b0=e<3?0:Math.min(1,(e-3)/14),bv=b0*b0*(3-2*b0);
-    const a=n1(x,y),m=n2(x*2,y*2),tt=tint[(r*4+c)%16];
-    const crack=Math.abs(n2(x+r*97,y+c*57)-0.5)<0.006;
-    let H=0.8*bv+0.12*(a-.5)+0.06*(m-.5)-(crack?0.15:0);
-    const t=(0.75+0.5*a+0.15*(m-.5))*tt[0];let R=(52+tt[1])*t,G=(42+tt[1]*.5)*t,B=36*t;
-    const wet=clamp((0.36-n1(x*0.5+200,y*0.5+80))*8,0,1);
-    R*=1-0.2*wet;G*=1-0.18*wet;B*=1-0.15*wet;if(crack){R*=0.6;G*=0.6;B*=0.6;}
-    const ao=0.35+0.65*bv,k=(y*S+x)*4;col[k]=R*ao;col[k+1]=G*ao;col[k+2]=B*ao;col[k+3]=255;
-    const ro=clamp(0.85-0.75*wet+0.1*m+(1-bv)*0.1,0.06,1)*255;rg[k]=rg[k+1]=rg[k+2]=ro;rg[k+3]=255;h[y*S+x]=H;}
-  return {map:tex(putRGB(S,S,d=>d.set(col)),true,[14,14]),rough:tex(putRGB(S,S,d=>d.set(rg)),false,[14,14]),normal:tex(normalFromH(h,S,S,4),false,[14,14])};
-}
 /* ---------- step-fret (xicalcoliuhqui) inlay ---------- */
 function fretCanvas(bg,fg,h=128){
   const u=h*0.9,w=Math.round(u*8);const [c,x]=cv(w,h);
@@ -364,38 +348,39 @@ function featherCanvas(cols){
   x.fillStyle=rg;x.fillRect(W/2-1.6,0,3.2,H);return c;}
 function glowCanvas(stops){const [c,x]=cv(64);const g=x.createRadialGradient(32,32,0,32,32,32);stops.forEach(s=>g.addColorStop(s[0],s[1]));x.fillStyle=g;x.fillRect(0,0,64,64);return c;}
 function skyCanvas(){const [c,x]=cv(512,1024);const g=x.createLinearGradient(0,0,0,1024);
-  g.addColorStop(0,'#04030a');g.addColorStop(0.45,'#170d1d');g.addColorStop(0.72,'#40200f');g.addColorStop(0.82,'#5c2a12');g.addColorStop(1,'#1d0f09');
+  g.addColorStop(0,'#2a1a3d');g.addColorStop(0.4,'#7a3b4a');g.addColorStop(0.7,'#e0773a');g.addColorStop(0.82,'#f3b05a');g.addColorStop(1,'#e0773a');
   x.fillStyle=g;x.fillRect(0,0,512,1024);
-  for(let i=0;i<260;i++){x.fillStyle=`rgba(255,240,220,${rnd(0.15,0.8)})`;const s=rnd(0.4,1.4);x.fillRect(rnd(512),rnd(560),s,s);}return c;}
+  for(let i=0;i<60;i++){x.fillStyle=`rgba(255,240,220,${rnd(0.1,0.5)})`;const s=rnd(0.4,1.2);x.fillRect(rnd(512),rnd(220),s,s);}return c;}
 function noiseTex(scale,lo,hi,rep){const S=256;return tex(putRGB(S,S,d=>{for(let i=0;i<S*S;i++){const v=(lo+(hi-lo)*n2((i%S)*scale,(i/S|0)*scale))*255;d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255;}}),false,rep);}
 
 /* ---------- environment & lights ---------- */
+const SUN=new T.Vector3(-0.97,0.139,-0.2).normalize(); // toward the low western sun (elevation ~8 deg)
 scene.background=tex(skyCanvas());
-scene.fog=new T.Fog(0x2a160d,22,75);
+scene.fog=new T.Fog(0x8a5a44,30,130);
 {
   const pm=new T.PMREMGenerator(renderer);const es=new T.Scene();
-  es.add(new T.Mesh(new T.BoxGeometry(30,16,30),new T.MeshBasicMaterial({color:new T.Color(0.05,0.035,0.03),side:T.BackSide})));
+  es.add(new T.Mesh(new T.BoxGeometry(30,16,30),new T.MeshBasicMaterial({color:new T.Color(0.07,0.045,0.04),side:T.BackSide})));
   const panel=(w,h,col,pos)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}));m.position.set(...pos);m.lookAt(0,0,0);es.add(m);};
   panel(12,4,new T.Color(7,6,5),[0,7.9,0]);
   panel(2.5,4,new T.Color(12,5,1.5),[-14.9,2,6]);
-  panel(2.5,4,new T.Color(12,5,1.5),[14.9,2,-6]);
+  panel(4,4,new T.Color(14,6,1.8),[-14.9,2,-3]);
+  panel(2.5,4,new T.Color(0.9,1,2.4),[14.9,2,-6]);
   panel(2.5,4,new T.Color(9,3.8,1.2),[6,2,14.9]);
   panel(12,3,new T.Color(0.5,0.7,1.5),[0,3,-14.9]);
   panel(10,2,new T.Color(1.2,1,0.8),[0,1.5,14.9]);
   scene.environment=pm.fromScene(es,0.035).texture;pm.dispose();
 }
-scene.add(new T.HemisphereLight(0x8fa2d0,0x2b160b,0.22));
-const key=new T.DirectionalLight(0xffdcb4,1.35);key.position.set(-6,15,8);key.castShadow=true;
+scene.add(new T.HemisphereLight(0xe0a070,0x3a2230,0.28));
+const key=new T.DirectionalLight(0xffc48a,1.35);key.position.set(-6,15,8);key.castShadow=true;
 key.shadow.mapSize.set(4096,4096);Object.assign(key.shadow.camera,{left:-8.5,right:8.5,top:8.5,bottom:-8.5,near:4,far:36});
 key.shadow.bias=-0.0003;key.shadow.normalBias=0.015;scene.add(key);
-const rim=new T.DirectionalLight(0x9fb6ff,0.5);rim.position.set(7,6,-10);scene.add(rim);
+const rim=new T.DirectionalLight(0x7f8cff,0.5);rim.position.set(7,6,-10);scene.add(rim);
 
 /* ---------- materials ---------- */
-const bt=makeBoardTex(),fl=makeFloorTex(),jt=bodyTex('jade'),st=bodyTex('steel');
+const bt=makeBoardTex(),jt=bodyTex('jade'),st=bodyTex('steel');
 const goldRough=noiseTex(3,0.12,0.38);
 const M={
   board:new T.MeshStandardMaterial({map:bt.map,roughnessMap:bt.rough,roughness:1,normalMap:bt.normal}),
-  floor:new T.MeshStandardMaterial({map:fl.map,roughnessMap:fl.rough,roughness:1,normalMap:fl.normal}),
   gold:new T.MeshStandardMaterial({color:0xe2ad48,metalness:1,roughness:1,roughnessMap:goldRough}),
   brass:new T.MeshStandardMaterial({color:0xc39a48,metalness:1,roughness:1,roughnessMap:noiseTex(3,0.2,0.45)}),
   bronze:new T.MeshStandardMaterial({color:0x8a5a32,metalness:1,roughness:1,roughnessMap:noiseTex(4,0.3,0.7)}),
@@ -415,8 +400,6 @@ M.feather2=featherMat(['#0f5c8a','#1f8fd0','#38c9c0','#e8b44e']);
 M.plume=featherMat(['#5e0a0e','#b3121b','#e23b35','#f0e6d6']);
 
 /* ---------- world geometry ---------- */
-const floor=new T.Mesh(new T.PlaneGeometry(140,140),M.floor);
-floor.rotation.x=-Math.PI/2;floor.position.y=-0.6;floor.receiveShadow=true;scene.add(floor);
 const pedSide=r=>fretSet([92,38,22],[214,160,70],false,[r,1]);
 const pedTop=new T.MeshStandardMaterial({map:tex(putRGB(512,512,d=>{for(let i=0;i<512*512;i++){const v=0.6+0.6*F1[i]+0.15*(F2[i]-.5);d[i*4]=78*v;d[i*4+1]=64*v;d[i*4+2]=54*v;d[i*4+3]=255;}})),roughness:0.8,normalMap:tex(normalFromH(F2,512,512,2.5),false)});
 const ped=new T.Mesh(new T.BoxGeometry(12.6,0.6,10.4),[pedSide(2),pedSide(2),pedTop,pedTop,pedSide(2.5),pedSide(2.5)]);
@@ -426,10 +409,6 @@ const boardMesh=new T.Mesh(new T.PlaneGeometry(8,8),M.board);boardMesh.rotation.
   const f=new T.Mesh(new T.BoxGeometry(L,0.16,0.9),fretSet([20,14,11],[232,176,76],true,[L/1.6,1]));f.position.set(x,0.08,z);if(rot)f.rotation.y=Math.PI/2;f.castShadow=f.receiveShadow=true;scene.add(f);
   const g=new T.Mesh(new T.BoxGeometry(rot?8:8.1,0.03,0.05),M.gold);g.position.set(x*(4.03/4.45),0.15,z*(4.03/4.45));if(rot)g.rotation.y=Math.PI/2;g.receiveShadow=true;scene.add(g);
 });
-const pyrMat=new T.MeshStandardMaterial({color:0x2a1c14,roughness:1});
-function pyramid(x,z,base,levels){const g=new T.Group();for(let i=0;i<levels;i++){const s=base*(1-i/levels*0.78);const b=new T.Mesh(new T.BoxGeometry(s,1.5,s),pyrMat);b.position.y=0.75+i*1.5;g.add(b);}
-  const t=new T.Mesh(new T.BoxGeometry(base*0.18,1.6,base*0.14),pyrMat);t.position.y=levels*1.5+0.8;g.add(t);g.position.set(x,-0.6,z);scene.add(g);}
-pyramid(-18,-38,16,6);pyramid(22,-46,12,5);pyramid(-40,-30,9,4);
 
 /* ---------- braziers & fire ---------- */
 const fireTex=tex(glowCanvas([[0,'rgba(255,255,255,1)'],[0.25,'rgba(255,220,150,.9)'],[0.6,'rgba(255,120,30,.35)'],[1,'rgba(255,60,0,0)']]));

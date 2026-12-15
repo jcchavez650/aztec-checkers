@@ -49,6 +49,16 @@ checks.push({name:'camera range unchanged',fn:async page=>{
   const r=await page.evaluate(()=>{const c=window.__azc.camera;return [c.near,c.far];});
   if(!(r[0]===0.5&&r[1]===140))throw new Error('near/far = '+r);
 }});
+checks.push({name:'floor removed',fn:async page=>{
+  const n=await page.evaluate(()=>{let k=0;window.__azc.scene.traverse(o=>{const g=o.geometry;if(o.isMesh&&g&&g.type==='PlaneGeometry'&&g.parameters.width===140&&g.parameters.height===140)k++;});return k;});
+  if(n)throw new Error(n+' 140x140 plane mesh(es) still in scene');
+}});
+checks.push({name:'board brightness kept',fn:async(page,ctx)=>{
+  if(!ctx.baseline)throw new Error('no baseline');
+  const l=await ctx.boardLuma(),b=ctx.baseline.boardLuma;
+  console.log(`  boardLuma ${l.toFixed(2)} vs baseline ${b} (${((l/b-1)*100).toFixed(1)}%)`);
+  if(Math.abs(l/b-1)>0.15)throw new Error(`boardLuma ${l.toFixed(2)} vs ${b}`);
+}});
 // --- later tasks append checks above this line ---
 
 function serve(){
