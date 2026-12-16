@@ -1439,7 +1439,7 @@ document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',(
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
 myRefresh();
-{const v=document.createElement('p');v.className='ver';v.textContent='Version 8';($('#menu .card')||$('#menu')).appendChild(v);}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 9';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});
