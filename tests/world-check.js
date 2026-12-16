@@ -176,9 +176,9 @@ checks.push({name:'horizon seamless',fn:async(page,ctx)=>{
   console.log(`  seam x ${res.sx}, rows ${res.y0}..${res.y1}, max |dL| ${res.diff.toFixed(2)} (p95 ${res.p95.toFixed(2)}), elsewhere ${ctrl.toFixed(2)}`);
   if(!(res.diff<Math.max(12,1.25*ctrl)))throw new Error('seam luminance step '+res.diff.toFixed(2));
 }});
-checks.push({name:'version 9',fn:async page=>{
+checks.push({name:'version 9.1',fn:async page=>{
   const t=await page.evaluate(()=>{const e=document.querySelector('.ver');return e&&e.textContent;});
-  if(t!=='Version 9')throw new Error('.ver text is '+JSON.stringify(t));
+  if(t!=='Version 9.1')throw new Error('.ver text is '+JSON.stringify(t));
 }});
 // Depth of field (desktop only, high graphics forced): the bokeh pass renders with background=null; the world must
 // not glare or vanish. City region = clip x 5%..40%, y 12%..40% at th=0 ph=1.0 dist=30 (city blocks, chinampas and lake
@@ -249,7 +249,7 @@ function serve(){
     });
     await page.goto(`http://localhost:${PORT}/index.html?test`);
     await page.waitForTimeout(1000);
-    try{await page.click('#menu button');}catch(e){errors.push('menu click: '+e.message);}
+    try{await page.click('#menu [data-mode="2p"]');}catch(e){errors.push('menu click: '+e.message);}
     await page.waitForTimeout(1500);
     await page.waitForTimeout(2000);
     const ctx={viewport:vp,baseline:baseline&&baseline[key],errors,setView,stats,boardLuma:()=>boardLuma(page,vp)};

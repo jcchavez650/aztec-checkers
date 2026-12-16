@@ -107,6 +107,7 @@ label.chk input{width:20px;height:20px;accent-color:#e8b64e}
 <div id="fig" aria-hidden="true"><img alt=""><p></p></div>
 
 <nav id="bar">
+  <button id="bBack">◀ Back</button>
   <button id="bNew">New game</button>
   <button id="bUndo">Undo</button>
   <button id="bHint">Hint</button>
@@ -127,6 +128,7 @@ label.chk input{width:20px;height:20px;accent-color:#e8b64e}
       <figure class="fs"><img src="img/capitan.jpg" alt="Spanish Capitán figure with banner"><figcaption>Capitán</figcaption></figure>
     </div>
     <div class="modes">
+      <button id="bResume" class="m-on" hidden><b>◀ Back to your game</b><span>Pick up right where you left off</span></button>
       <button data-mode="2p"><b>Two players</b><span>Take turns on one screen</span></button>
       <button data-mode="watch"><b>Watch the battle</b><span>The computer plays both sides</span></button>
       <button data-mode="az" class="m-az"><b>Lead the Aztecs</b><span>You against the Spanish computer</span></button>
@@ -851,14 +853,16 @@ function applyQuality(save){
 }
 
 /* ---------- audio ---------- */
+// Sound = master switch (mutes effects, drums and the low drone); Drums = music only. Both are remembered.
 const AU={ctx:null,sfx:true,music:true};
+try{AU.sfx=localStorage.getItem('azc-sound')!=='off';AU.music=localStorage.getItem('azc-drums')!=='off';}catch(e){}
 function auInit(){
   if(AU.ctx){if(AU.ctx.state==='suspended')AU.ctx.resume();return;}
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
   try{
   const x=AU.ctx=new C();
   const comp=x.createDynamicsCompressor();comp.connect(x.destination);
-  AU.out=x.createGain();AU.out.gain.value=0.9;AU.out.connect(comp);
+  AU.out=x.createGain();AU.out.gain.value=AU.sfx?0.9:0;AU.out.connect(comp);
   AU.sfxG=x.createGain();AU.sfxG.connect(AU.out);
   AU.musG=x.createGain();AU.musG.gain.value=AU.music?0.3:0;AU.musG.connect(AU.out);
   const len=x.sampleRate*2.4|0,ir=x.createBuffer(2,len,x.sampleRate);
@@ -967,7 +971,7 @@ const root=new T.Group();scene.add(root);
 const fx=new T.Group();scene.add(fx);
 let meshes=new Array(64).fill(null);
 const G={b:initBoard(),turn:0,mode:null,lvl:1,forced:true,flipEach:false,moves:[],sel:null,busy:false,over:false,hist:[],quiet:0,last:null,id:0,trophy:[0,0]};
-if(/[?&]test\b/.test(location.search))window.__azc={G,syncAll,scene,camera,renderer,get cam(){return cam},get WORLD(){try{return WORLD}catch(e){return undefined}},get perf(){return perf},get bokeh(){return bokeh},get HQ(){return HQ},setHQ(on){HQ=!!on&&POST_OK;perf.done=true;applyQuality();return HQ;}};
+if(/[?&]test\b/.test(location.search))window.__azc={G,syncAll,scene,camera,renderer,get cam(){return cam},get WORLD(){try{return WORLD}catch(e){return undefined}},get perf(){return perf},get bokeh(){return bokeh},get HQ(){return HQ},AU,setHQ(on){HQ=!!on&&POST_OK;perf.done=true;applyQuality();return HQ;}};
 const sqPos=i=>new T.Vector3((i&7)-3.5,0,(i>>3)-3.5);
 function trophyPos(cap,i){const sx=cap===0?1:-1,j=Math.floor(i/3),h=i%3;return new T.Vector3(sx*5.55,h*0.172,cap===0?3.2-j*1.05:-3.2+j*1.05);}
 
@@ -1420,12 +1424,20 @@ function onPick(sq){
 /* ---------- buttons ---------- */
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>startGame(b.dataset.mode)));
 document.querySelectorAll('.lvl').forEach(b=>b.addEventListener('click',()=>{G.lvl=+b.dataset.lvl;document.querySelectorAll('.lvl').forEach(x=>x.setAttribute('aria-pressed',x===b));}));
-$('#bNew').addEventListener('click',()=>{auInit();$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
+function showMenu(){$('#win').classList.add('hide');$('#onl').classList.add('hide');$('#bResume').hidden=!(G.mode&&G.mode!=='online'&&!G.over);$('#menu').classList.remove('hide');}
+$('#bNew').addEventListener('click',()=>{auInit();showMenu();});
+// Back: an online game goes to the online screen (your games list, the game stays saved); any other game to the main menu, with a way back in
+$('#bBack').addEventListener('click',()=>{auInit();if(G.mode==='online'&&NET.on){netLeave();openOnline();}else showMenu();});
+$('#bResume').addEventListener('click',()=>{$('#menu').classList.add('hide');});
 $('#bUndo').addEventListener('click',undo);
 $('#bHint').addEventListener('click',hint);
 $('#bView').addEventListener('click',()=>{cam.tTh+=Math.PI;});
-$('#bSfx').addEventListener('click',e=>{auInit();AU.sfx=!AU.sfx;e.currentTarget.setAttribute('aria-pressed',AU.sfx);});
-$('#bMus').addEventListener('click',e=>{auInit();setMusic(!AU.music);e.currentTarget.setAttribute('aria-pressed',AU.music);});
+function soundUI(){const a=$('#bSfx'),b=$('#bMus');a.setAttribute('aria-pressed',AU.sfx);a.textContent=AU.sfx?'Sound':'Sound off';
+  b.setAttribute('aria-pressed',AU.music);b.textContent=AU.music?'Drums':'Drums off';b.disabled=!AU.sfx;}
+$('#bSfx').addEventListener('click',()=>{auInit();AU.sfx=!AU.sfx;if(AU.ctx&&AU.out)AU.out.gain.setTargetAtTime(AU.sfx?0.9:0,AU.ctx.currentTime,0.03);
+  try{localStorage.setItem('azc-sound',AU.sfx?'on':'off');}catch(e){}soundUI();});
+$('#bMus').addEventListener('click',()=>{auInit();setMusic(!AU.music);try{localStorage.setItem('azc-drums',AU.music?'on':'off');}catch(e){}soundUI();});
+soundUI();
 $('#bQ').addEventListener('click',()=>{if(!POST_OK){toast('High graphics unavailable here',true);return;}HQ=!HQ;perf.done=true;applyQuality(true);});
 $('#bAgain').addEventListener('click',()=>{if(G.mode==='online'&&NET.on)netNewGame();else startGame(G.mode||'2p');});
 function openOnline(){auInit();$('#menu').classList.add('hide');$('#win').classList.add('hide');$('#onl').classList.remove('hide');netOpen();}
@@ -1439,7 +1451,7 @@ document.querySelectorAll('[data-side]').forEach(b=>b.addEventListener('click',(
 if(hashCode())openOnline();
 else if(myCode()){NET.code=myCode();NET.side=+(localStorage.getItem('azc-side-'+NET.code)??-1);fetchGame(NET.code).then(r=>{NET.doc=rowToDoc(r);renderOnl();}).catch(()=>{});}
 myRefresh();
-{const v=document.createElement('p');v.className='ver';v.textContent='Version 9';($('#menu .card')||$('#menu')).appendChild(v);}
+{const v=document.createElement('p');v.className='ver';v.textContent='Version 9.1';($('#menu .card')||$('#menu')).appendChild(v);}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#bMenu').addEventListener('click',()=>{$('#win').classList.add('hide');$('#menu').classList.remove('hide');});
 addEventListener('keydown',e=>{if(e.key==='Escape')deselect();if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}});

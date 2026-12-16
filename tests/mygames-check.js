@@ -63,6 +63,19 @@ const FAKE=`window.supabase={createClient(){
     const menuTxt=await page.$eval('#bOnline span',e=>e.textContent);
     check('menu points to the other game',/your move in your game with Diego/.test(menuTxt),menuTxt);
 
+    // Back from inside an online game returns to the online screen with the games list
+    await page.click('#bBack');await page.waitForTimeout(1200);
+    check('back from online game',await page.evaluate(()=>!document.querySelector('#onl').classList.contains('hide')&&document.querySelectorAll('#myGames .mg').length===2));
+    await page.click('#bOnBack');await page.waitForTimeout(300);
+    // Back from a game on one screen shows the menu with a way back into that game
+    await page.click('#menu [data-mode="2p"]');await page.waitForTimeout(2500);
+    await page.click('#bBack');await page.waitForTimeout(400);
+    check('back shows menu with return',await page.evaluate(()=>!document.querySelector('#menu').classList.contains('hide')&&!document.querySelector('#bResume').hidden));
+    await page.screenshot({path:(process.env.SHOT||'/tmp/mygames.png').replace(/\.png$/,'-menu.png')});
+    await page.click('#bResume');await page.waitForTimeout(400);
+    check('return to game',await page.evaluate(()=>document.querySelector('#menu').classList.contains('hide')&&window.__azc.G.mode==='2p'));
+    await page.screenshot({path:(process.env.SHOT||'/tmp/mygames.png').replace(/\.png$/,'-bar.png')});
+    await page.evaluate(()=>document.querySelector('#bOnline').click());await page.waitForTimeout(800);
     // rename and remove
     await openPanel();answers.push('Mateo C');await page.click('#myGames .mg:has-text("Mateo") .ic:has-text("✎")');await page.waitForTimeout(300);
     r=await rows();check('rename',r.some(x=>/^Mateo C · /.test(x.name)),JSON.stringify(r.map(x=>x.name)));
